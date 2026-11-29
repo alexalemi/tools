@@ -21,7 +21,13 @@ export default {
       if (request.headers.has(h)) headers.set(h, request.headers.get(h));
     }
     try {
-      return await fetch(BASE + file, { method: request.method, headers });
+      const v = url.searchParams.get('v'); // part of Cloudflare's cache key, so a new ?v= skips its old copy
+      const query = v && /^[\w.-]{1,20}$/.test(v) ? `?v=${v}` : '';
+      const res = await fetch(BASE + file + query, { method: request.method, headers });
+      if (!res.ok && res.status !== 304) return res;
+      const out = new Response(res.body, res);
+      out.headers.set('Cache-Control', 'max-age=600'); // same as GitHub Pages; the zone default is 4 hours
+      return out;
     } catch (e) {
       console.error(JSON.stringify({ message: 'origin unreachable', pathname, error: String(e) }));
       return new Response('Chess is temporarily unavailable.', { status: 502 });

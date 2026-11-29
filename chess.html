@@ -220,7 +220,8 @@ import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
 import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
 import { turnServers } from './turn.js';
 import { words } from './words.js';
-import { shannon, stockfish, LEVELS } from './engines/engines.js';
+// Raise v whenever this page and engines.js change together, so caches can't pair old with new.
+import { shannon, stockfish, LEVELS } from './engines/engines.js?v=2';
 
 const APP_ID = 'alexalemi-tools/p2p-chess';
 
