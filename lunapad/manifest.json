@@ -1,0 +1,1 @@
+{ "name": "lunapad", "short_name": "lunapad", "start_url": "./", "display": "standalone", "background_color": "#16171f", "theme_color": "#282a37", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

@@ -1,0 +1,454 @@
+import {
+  basicSetup, EditorState, Compartment, StateEffect, StateField, Prec, EditorView, Decoration, WidgetType, keymap,
+  StreamLanguage, HighlightStyle, syntaxHighlighting, clojure, tags, vim, Vim, MarkdownIt,
+} from './lib.js';
+import { read, rootAt, formAt, atomAt, defName, cells } from './forms.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const prefs = localStorage;
+const AOC = prefs['lunapad:aoc-relay'] || 'https://aoc-input.alexalemi.workers.dev';
+const modal = matchMedia('(max-width: 64rem), (any-pointer: coarse)'); // one view at a time
+const REPO = { repo: 'alexalemi/advent', branch: 'main', dir: '2026/lunula' };
+let note = '';
+function say(s) { note = s; $('status').textContent = s; }
+
+// ---------- Files: {text, at, base?} by name in IndexedDB. base: the text last pulled from GitHub. ----------
+const idb = await new Promise((ok, err) => {
+  const r = indexedDB.open('lunapad', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('files');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => err(r.error);
+});
+function db(mode, fn) {
+  return new Promise((ok, err) => {
+    const tx = idb.transaction('files', mode), req = fn(tx.objectStore('files'));
+    tx.oncomplete = () => ok(req?.result);
+    tx.onerror = tx.onabort = () => err(tx.error);
+  });
+}
+const files = new Map();
+{
+  const [keys, vals] = await Promise.all([db('readonly', s => s.getAllKeys()), db('readonly', s => s.getAll())]);
+  keys.forEach((k, i) => files.set(k, vals[i]));
+}
+const bus = new BroadcastChannel('lunapad');
+async function put(name, text, extra = {}) {
+  const f = { ...files.get(name), text, at: Date.now(), ...extra };
+  files.set(name, f);
+  try { await db('readwrite', s => s.put(f, name)); bus.postMessage({ name, f }); } catch (e) { console.error(e); say('could not save!'); }
+}
+const isInput = n => n.startsWith('input/');
+bus.onmessage = ({ data: { name, f } }) => { // another tab saved a file
+  if (f) files.set(name, f); else files.delete(name);
+  if (f && name === current && !saveTimer && f.text !== text()) load(f.text);
+};
+navigator.storage?.persist?.();
+
+// ---------- Lunula ----------
+let worker = null, seq = 0;
+const waiting = new Map();
+const q = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') + '"';
+const spit = (name, text) => `(*spit* ${q('/' + name)} ${q(text)})`;
+function send(src) {
+  if (!worker) boot();
+  return new Promise(ok => { waiting.set(++seq, ok); worker.postMessage({ id: seq, src }); busy(); });
+}
+function boot() {
+  const w = worker = new Worker('worker.js');
+  w.onmessage = ({ data }) => {
+    if (w !== worker) return;
+    const ok = waiting.get(data.id);
+    waiting.delete(data.id);
+    if (data.trap) restart('Lunula crashed, so it was restarted');
+    busy();
+    ok?.(data);
+  };
+  w.onerror = e => { e.preventDefault(); restart('Lunula could not start: ' + (e.message || 'reload the page')); };
+  send('(try (*mkdir* "/input") (catch e nil))');
+  for (const [n, f] of files) if (n !== current) send(spit(n, f.text)); // what the code can read and import
+}
+let busyTimer;
+function busy() {
+  clearTimeout(busyTimer);
+  if (!waiting.size) { $('stop').hidden = true; return; }
+  busyTimer = setTimeout(() => { $('stop').hidden = false; }, 400);
+}
+function restart(why = 'restarted') {
+  worker?.terminate();
+  worker = null;
+  const ws = [...waiting.values()];
+  waiting.clear();
+  ran = [];
+  for (const ok of ws) ok({ out: [], r: '!stopped', gone: true });
+  busy();
+  say(why);
+}
+
+// ---------- Showing values ----------
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const unq = s => s.slice(1, -1).replace(/\\(.)/gs, (_, c) => ({ n: '\n', t: '\t', r: '\r', 0: '\0' })[c] ?? c);
+// #html "..." as HTML and a vector of maps with the same keys as a table, as the notebook does; else the text
+function valueHTML(r) {
+  const html = /^#html ("(?:[^"\\]|\\.)*")$/s.exec(r);
+  if (html) return `<div class="html">${unq(html[1])}</div>`;
+  if (r.startsWith('[{') && r.length < 200000) {
+    const v = read(r)[0], src = f => r.slice(f.from, f.to);
+    const rows = v.kids.map(m => r[m.at] === '{' && m.from === m.at && new Map(m.kids.flatMap((k, i) => i % 2 ? [] : [[src(k), src(m.kids[i + 1])]])));
+    const keys = rows[0] && [...rows[0].keys()];
+    if (keys?.length && keys.every(k => /^[:"]/.test(k)) && rows.every(m => m && m.size === keys.length && keys.every(k => m.has(k)))) {
+      const cell = x => esc(x[0] === '"' ? unq(x) : x);
+      return `<div class="tbl"><table><tr>${keys.map(k => `<th>${cell(k.replace(/^:/, ''))}</th>`).join('')}</tr>${rows.map(m => `<tr>${keys.map(k => `<td>${cell(m.get(k))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    }
+  }
+  return `<pre>${esc(r.length > 20000 ? r.slice(0, 20000) + ' …' : r)}</pre>`;
+}
+function resultHTML({ out, r }, { quiet = false, test = false } = {}) {
+  const printed = out.length ? `<pre class="p">${esc(out.join('\n'))}</pre>` : '';
+  if (r[0] === '!') return printed + `<pre class="e">${esc(r.slice(1))}</pre>`;
+  if (test && r === 'nil') return printed + '<pre class="ok">✓ passed</pre>';
+  return printed + (quiet || r === 'nil' ? '' : valueHTML(r));
+}
+// a lone (def name ...) shows the value it gave name
+const withDef = src => { const d = defName(src); return d && read(src).length === 1 ? `${src}\n${d}` : src; };
+
+// ---------- Editor ----------
+const setInline = StateEffect.define(), clearInline = StateEffect.define();
+class Inline extends WidgetType {
+  constructor(s, bad) { super(); this.s = s; this.bad = bad; }
+  eq(o) { return o.s === this.s && o.bad === this.bad; }
+  toDOM() { return el('span', { className: 'inline' + (this.bad ? ' bad' : ''), textContent: this.s }); }
+}
+const inline = StateField.define({
+  create: () => Decoration.none,
+  update(d, tr) {
+    d = tr.docChanged ? Decoration.none : d;
+    for (const e of tr.effects) {
+      if (e.is(clearInline)) d = Decoration.none;
+      if (e.is(setInline)) {
+        const { from, to, s, bad } = e.value, end = tr.state.doc.lineAt(to).to;
+        d = d.update({ filter: (a, b) => b <= from || a > end, add: [
+          ...(to > from ? [Decoration.mark({ class: 'flash' }).range(from, to)] : []),
+          Decoration.widget({ widget: new Inline(s, bad), side: 1 }).range(end),
+        ], sort: true });
+      }
+    }
+    return d;
+  },
+  provide: f => EditorView.decorations.from(f),
+});
+const vimC = new Compartment();
+const highlight = HighlightStyle.define([
+  { tag: tags.comment, color: 'var(--muted)', fontStyle: 'italic' }, { tag: tags.string, color: 'var(--str)' },
+  { tag: [tags.number, tags.atom, tags.bool], color: 'var(--num)' }, { tag: tags.keyword, fontWeight: 'bold' },
+  { tag: [tags.definition(tags.variableName), tags.standard(tags.variableName)], color: 'var(--blue)' },
+]);
+let current = null, view, saveTimer = null;
+const text = () => view.state.doc.toString();
+const head = () => view.state.selection.main.head;
+async function save() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (current) await put(current, text());
+}
+const extensions = () => [
+  vimC.of(prefs['lunapad:vim'] === 'off' ? [] : vim({ status: true })),
+  Prec.high(keymap.of([
+    { key: 'Mod-Enter', run: () => { evalRoot(); return true; } },
+    { key: 'Mod-s', run: () => { runAll(); return true; } },
+  ])),
+  basicSetup, StreamLanguage.define(clojure), syntaxHighlighting(highlight), inline, EditorView.lineWrapping,
+  EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Code' }),
+  EditorView.updateListener.of(u => {
+    if (u.docChanged) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); markStale(); }
+    if (u.selectionSet && document.body.dataset.view === 'both') markHere(head());
+  }),
+];
+function load(t) { view.setState(EditorState.create({ doc: t, extensions: extensions() })); }
+view = new EditorView({ parent: $('ed') });
+addEventListener('pagehide', () => saveTimer && save());
+document.addEventListener('visibilitychange', () => document.hidden && saveTimer && save());
+
+async function evalRange(f, src = text().slice(f.from, f.to)) {
+  const name = defName(src), doc = view.state.doc;
+  const res = await send(withDef(src));
+  if (res.gone) return;
+  const bad = res.r[0] === '!';
+  const line = bad ? res.r.slice(1).split('\n')[0] : res.r === 'nil' && /^\(test\s/.test(src) ? '✓' : res.r;
+  const short = line.replace(/\s+/g, ' ');
+  if (view.state.doc === doc) view.dispatch({ effects: setInline.of({ from: f.from, to: f.to, s: short.length > 120 ? short.slice(0, 120) + '…' : short, bad }) });
+  // what does not fit on the line goes below
+  const full = resultHTML(res, { test: /^\(test\s/.test(src) });
+  $('res').hidden = !(bad || res.out.length || res.r.length > 60 || res.r.startsWith('#html'));
+  $('res').innerHTML = `<div class="o">${full}</div>`;
+  if (name) say('');
+}
+const evalAt = pick => { const f = pick(text(), head()); if (f) evalRange(f); };
+const evalForm = () => evalAt(formAt), evalRoot = () => evalAt(rootAt), evalWord = () => evalAt(atomAt);
+function evalSelection() {
+  const { from, to } = view.state.selection.main;
+  if (to > from) evalRange({ from, to });
+}
+function clearResults() { view.dispatch({ effects: clearInline.of(null) }); $('res').hidden = true; }
+
+// ---------- Notebook ----------
+// ran: [{src, res}] for the code cells run so far in this Lunula. A cell runs again if it or any before it changed.
+let ran = [], running = null, again = false, here = 0;
+const md = new MarkdownIt({ linkify: true, typographer: false });
+function markStale() { for (const c of document.querySelectorAll('#page .cell')) c.classList.add('stale'); }
+function runAll() {
+  save();
+  if (running) { again = true; return running; }
+  running = (async () => { do { again = false; await runOnce(); } while (again); running = null; })();
+  return running;
+}
+async function runOnce() {
+  const name = current, t0 = performance.now(), blocks = cells(text());
+  clearResults();
+  const code = blocks.filter(b => b.kind === 'code');
+  let same = 0;
+  while (same < code.length && ran[same]?.src === code[same].src) same++;
+  ran.length = same;
+  const done = new Map(code.slice(0, same).map((b, i) => [b, ran[i].res]));
+  const nodes = blocks.map(b => {
+    const n = el('div', { className: 'block ' + (b.kind === 'prose' ? 'prose' : 'cell') });
+    n.dataset.from = b.from;
+    if (b.kind === 'prose') { n.innerHTML = md.render(b.text); return n; }
+    const pre = el('pre', { className: 'src', textContent: b.src });
+    n.append(b.flags.includes('hide-code') ? el('details', {}, el('summary', { textContent: 'Code' }), pre) : pre, el('div', { className: 'o' }));
+    if (done.has(b)) paint(n, b, done.get(b)); else n.classList.add('busy');
+    return n;
+  });
+  const top = $('out').scrollTop;
+  $('page').replaceChildren(...nodes);
+  if (!nodes.length) $('page').append(el('p', { className: 'muted', textContent: 'Nothing here yet. Lines that start with ;; become prose, and each form becomes a cell.' }));
+  $('out').scrollTop = top;
+  markHere(head());
+  let bad = 0;
+  for (const [i, b] of blocks.entries()) {
+    if (b.kind !== 'code') continue;
+    let res = done.get(b);
+    if (!res) {
+      say('running…');
+      res = await send(b.forms.length === 1 ? withDef(b.src) : b.src);
+      if (name !== current) return;
+      paint(nodes[i], b, res);
+      if (res.gone) { for (const n of nodes) n.classList.remove('busy'); return; }
+      ran.push({ src: b.src, res });
+      if (again) return; // edited meanwhile: start over from what changed
+    }
+    if (res.r[0] === '!') bad++;
+  }
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  say(bad ? `${bad} cell${bad > 1 ? 's' : ''} failed` : `ran in ${secs} s`);
+}
+function paint(n, b, res) {
+  n.classList.remove('busy', 'stale');
+  n.querySelector('.o').innerHTML = b.flags.includes('hide-result') ? '' : resultHTML(res, { quiet: b.quiet, test: /^\(test\s/.test(b.src) });
+}
+const blockNodes = () => [...document.querySelectorAll('#page .block')];
+function select(i, scroll = true) {
+  const ns = blockNodes();
+  if (!ns.length) return;
+  here = Math.max(0, Math.min(i, ns.length - 1));
+  ns.forEach((n, k) => n.classList.toggle('here', k === here));
+  if (scroll) ns[here].scrollIntoView({ block: 'nearest' });
+}
+function markHere(pos) { select(blockNodes().findLastIndex(n => Number(n.dataset.from) <= pos)); }
+function editHere() {
+  const n = blockNodes()[here];
+  if (n) {
+    const pos = Math.min(Number(n.dataset.from), view.state.doc.length);
+    const inside = head() >= pos && head() < Number(blockNodes()[here + 1]?.dataset.from ?? Infinity);
+    if (!inside) view.dispatch({ selection: { anchor: pos } });
+  }
+  setView(document.body.dataset.view === 'both' ? 'both' : 'code');
+  view.dispatch({ effects: EditorView.scrollIntoView(head(), { y: 'center' }) });
+}
+$('out').addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const go = { j: () => select(here + 1), k: () => select(here - 1), G: () => select(1e9), g: () => select(0), r: () => { ran = []; restart(''); runAll(); }, i: editHere, Enter: editHere, Escape: editHere }[e.key];
+  if (go && !(e.key === 'Enter' && e.target.closest('summary, a'))) { e.preventDefault(); go(); }
+});
+$('page').addEventListener('click', e => { const i = blockNodes().indexOf(e.target.closest('.block')); if (i >= 0) select(i, false); });
+$('page').addEventListener('dblclick', e => { if (e.target.closest('.src, .prose')) editHere(); });
+
+// ---------- Views ----------
+function setView(v) {
+  if (modal.matches && v === 'both') v = 'code';
+  document.body.dataset.view = v;
+  prefs['lunapad:view'] = v;
+  $('flip').textContent = v === 'nb' ? 'code' : 'notebook';
+  for (const b of document.querySelectorAll('[data-set-view]')) b.ariaPressed = String(b.dataset.setView === v);
+  if (v === 'nb') { $('out').focus(); markHere(head()); } else { view.requestMeasure(); view.focus(); }
+  if (v !== 'code') runAll();
+}
+function flip() {
+  if (document.body.dataset.view === 'nb') editHere();
+  else if (document.body.dataset.view === 'both') { if ($('out').contains(document.activeElement)) editHere(); else { runAll(); $('out').focus(); } }
+  else setView('nb');
+}
+modal.onchange = () => { if (modal.matches && document.body.dataset.view === 'both') setView('code'); };
+$('flip').onclick = () => flip();
+for (const b of document.querySelectorAll('[data-set-view]')) b.onclick = () => setView(b.dataset.setView);
+addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey)) return;
+  if (e.key === ';') { e.preventDefault(); flip(); }
+  if (e.key === 's' && !e.defaultPrevented) { e.preventDefault(); runAll(); }
+});
+
+// ---------- Vim ----------
+Vim.defineEx('write', 'w', () => { runAll(); });
+Vim.defineEx('edit', 'e', (_cm, p) => { if (p.args?.[0]) openFile(p.args[0]); else showFiles(); });
+Vim.unmap(','); // it would run before ,ee could be typed
+const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput() };
+for (const [k, fn] of Object.entries({ ...keys, E: evalSelection })) {
+  Vim.defineAction('luna-' + k, () => fn());
+  for (const leader of [',', '\\']) Vim.mapCommand(leader + k, 'action', 'luna-' + k, {}, { context: k === 'E' ? 'visual' : 'normal' });
+}
+
+// ---------- Opening files ----------
+const okName = n => /^[\w.-]+(\/[\w.-]+)*$/.test(n) && !n.includes('..');
+const day = () => /\d+/.exec(current || '')?.[0] ?? '';
+async function openFile(name) {
+  if (!/\.\w+$/.test(name)) name += '.lun';
+  if (!okName(name)) { say('names can have letters, digits, . - _ and /'); return; }
+  if (saveTimer) await save();
+  if (!files.has(name)) {
+    const n = /^p(\d+)\.lun$/.exec(name)?.[1];
+    await put(name, n ? `;; # Advent of Code 2026 - Day ${Number(n)}\n\n(def data-string (*slurp* "../input/${n}.txt")) ;\n\n` : '');
+  }
+  current = name;
+  prefs['lunapad:file'] = name;
+  restart('');
+  load(files.get(name).text);
+  $('title').textContent = document.title = name;
+  $('page').replaceChildren();
+  $('res').hidden = true;
+  setView(document.body.dataset.view);
+  if (prefs['lunapad:aoc'] && /^p\d+\.lun$/.test(name) && !files.has(`input/${day()}.txt`)) getInput();
+}
+function showFiles() {
+  $('fileList').replaceChildren(...[...files.keys()].sort().map(n => {
+    const a = el('button', { type: 'button', className: 'name', textContent: n }), x = el('button', { type: 'button', className: 'rm', textContent: 'delete' });
+    if (n === current) { a.setAttribute('aria-current', 'page'); x.hidden = true; }
+    a.onclick = () => { $('filesDlg').close(); if (isInput(n)) editInput(n); else openFile(n); };
+    let armed = false;
+    x.onclick = async () => {
+      if (!armed) { armed = true; x.textContent = 'really?'; setTimeout(() => { armed = false; x.textContent = 'delete'; }, 3000); return; }
+      files.delete(n);
+      await db('readwrite', s => s.delete(n));
+      bus.postMessage({ name: n });
+      showFiles();
+    };
+    return el('li', {}, a, x);
+  }));
+  if (!$('filesDlg').open) $('filesDlg').showModal();
+}
+$('files').onclick = showFiles;
+$('newForm').onsubmit = e => { e.preventDefault(); const n = $('newName').value.trim(); if (n) { $('filesDlg').close(); $('newName').value = ''; openFile(n); } };
+
+// ---------- Menu ----------
+function editInput(name = `input/${day() || '01'}.txt`) {
+  $('inputName').value = name.replace(/^input\//, '');
+  $('inputText').value = files.get(name)?.text ?? '';
+  showPath();
+  $('inputDlg').showModal();
+  $('inputText').focus();
+}
+const showPath = () => { $('inputPath').textContent = `(*slurp* "../input/${$('inputName').value}")`; };
+$('inputName').oninput = showPath;
+$('inputDlg').onclose = async () => {
+  const n = 'input/' + $('inputName').value.trim();
+  if ($('inputDlg').returnValue !== 'save') return;
+  $('inputDlg').returnValue = '';
+  if (!okName(n)) { say('that is not a name for an input'); return; }
+  await put(n, $('inputText').value);
+  restart('input saved');
+};
+// Inputs never change, so each is fetched once and kept.
+async function getInput() {
+  const name = `input/${day()}.txt`, n = Number(day()), file = current;
+  if (!(n >= 1 && n <= 25)) { say('open a day first, such as p09.lun'); return; }
+  if (files.has(name)) { say(`already have ${name}`); return; }
+  if (!prefs['lunapad:aoc']) { askToken(); return; }
+  say(`getting day ${n}…`);
+  try {
+    const r = await fetch(`${AOC}/${REPO.dir.split('/')[0]}/${n}`, { headers: { Authorization: 'Bearer ' + prefs['lunapad:aoc'] } });
+    const t = await r.text();
+    if (!r.ok) { say(t.slice(0, 80)); return; }
+    await put(name, t);
+    if (current !== file) return;
+    restart(`got ${name}`);
+    if (document.body.dataset.view !== 'code') runAll();
+  } catch (e) { say('could not reach the relay'); }
+}
+function askToken() { $('tokenText').value = prefs['lunapad:aoc'] || ''; $('tokenDlg').showModal(); }
+$('tokenDlg').onclose = () => {
+  if ($('tokenDlg').returnValue !== 'save') return;
+  $('tokenDlg').returnValue = '';
+  const t = $('tokenText').value.trim().replace(/^session=/, '');
+  $('tokenText').value = '';
+  if (t) { prefs['lunapad:aoc'] = t; getInput(); } else { delete prefs['lunapad:aoc']; say('token forgotten'); }
+};
+async function pull() {
+  say('pulling…');
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO.repo}/contents/${REPO.dir}?ref=${REPO.branch}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`GitHub said ${r.status}`);
+    let got = 0, kept = 0, both = 0;
+    if (saveTimer) await save();
+    for (const f of (await r.json()).filter(f => f.type === 'file' && f.name.endsWith('.lun'))) {
+      const b = await fetch(`https://api.github.com/repos/${REPO.repo}/git/blobs/${f.sha}`, { headers: { Accept: 'application/vnd.github.raw+json' } });
+      if (!b.ok) throw new Error(`GitHub said ${b.status}`);
+      const theirs = await b.text(), mine = files.get(f.name);
+      if (mine?.text === theirs) { if (mine.base !== theirs) await put(f.name, theirs, { base: theirs }); }
+      else if (!mine || mine.text === mine.base) { await put(f.name, theirs, { base: theirs }); if (f.name === current) load(theirs); got++; }
+      else if (mine.base === theirs) kept++;
+      else { await put(f.name.replace(/\.lun$/, '.github.lun'), theirs); await put(f.name, mine.text, { base: theirs }); both++; }
+    }
+    restart([`${got} pulled`, kept && `${kept} changed here`, both && `${both} changed in both: see .github.lun`].filter(Boolean).join(', '));
+  } catch (e) { say('could not pull: ' + e.message); }
+}
+async function copy() { await navigator.clipboard.writeText(text()); say('copied'); }
+const menu = {
+  get: getInput, token: askToken, input: () => editInput(), restart: () => restart(), pull, copy,
+  push: () => {
+    const w = open('about:blank', '_blank'), known = files.get(current).base !== undefined;
+    copy().finally(() => { w.location = known ? `https://github.com/${REPO.repo}/edit/${REPO.branch}/${REPO.dir}/${current}` : `https://github.com/${REPO.repo}/new/${REPO.branch}/${REPO.dir}?filename=${current}`; });
+  },
+  download: () => { const a = el('a', { href: URL.createObjectURL(new Blob([text()])), download: current.split('/').pop() }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+  vim: () => {
+    const on = prefs['lunapad:vim'] === 'off';
+    prefs['lunapad:vim'] = on ? 'on' : 'off';
+    view.dispatch({ effects: vimC.reconfigure(on ? vim({ status: true }) : []) });
+    $('vim').ariaPressed = String(on);
+  },
+  dark: () => { const d = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = prefs['lunapad:theme'] = d; $('dark').ariaPressed = String(isDark()); },
+  help: () => $('helpDlg').showModal(),
+};
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+for (const [id, fn] of Object.entries(menu)) $(id).onclick = () => { $('menu').hidePopover(); fn(); };
+$('vim').ariaPressed = String(prefs['lunapad:vim'] !== 'off');
+$('dark').ariaPressed = String(isDark());
+$('run').onclick = () => { if (document.body.dataset.view === 'code') setView(modal.matches ? 'nb' : 'both'); else runAll(); };
+$('stop').onclick = () => restart('stopped');
+
+// ---------- Start ----------
+if (!files.size) await put('hello.lun', `;; # Hello, moon
+;;
+;; Lines that start with \`;;\` are prose. Each form is a cell.
+;; Put the cursor in one and type \`,ee\`. Type \`,nn\` for the notebook, and \`Enter\` there to come back.
+;; **more → Pull from GitHub** brings in your Advent files.
+
+(defn fibs [a b] (lazy-cons a (fibs b (+ a b))))
+
+(take 10 (fibs 0 1))
+
+(test (nth (fibs 0 1) 10) 55)
+
+(tagged 'html (str "<svg width='220' viewBox='0 0 110 30'>" (str/join "" (map (fn [i] (str "<circle cx='" (+ 10 (* 10 i)) "' cy='15' r='" (/ i 2.0) "' fill='steelblue'/>")) (range 10))) "</svg>"))
+`);
+document.body.dataset.view = prefs['lunapad:view'] || 'code';
+await openFile(files.has(prefs['lunapad:file']) ? prefs['lunapad:file'] : [...files.keys()].filter(n => !isInput(n)).sort().pop());
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));

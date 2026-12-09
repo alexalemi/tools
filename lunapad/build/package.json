@@ -1,0 +1,17 @@
+{
+  "name": "lunapad-vendor",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "esbuild entry.js --bundle --minify --format=esm --target=es2022 --outfile=../lib.js --legal-comments=eof && cp ../../../lunula/web/lunula.js ../lunula.js" },
+  "dependencies": {
+    "@codemirror/language": "^6.10.0",
+    "@codemirror/legacy-modes": "^6.4.0",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.35.0",
+    "@lezer/highlight": "^1.2.0",
+    "@replit/codemirror-vim": "^6.2.1",
+    "codemirror": "6.0.2",
+    "markdown-it": "14.3.3"
+  },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

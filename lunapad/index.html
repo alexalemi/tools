@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="lunapad">
+  <title>lunapad</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <script>if (localStorage['lunapad:theme']) document.documentElement.dataset.theme = localStorage['lunapad:theme'];</script>
+</head>
+<body data-view="code">
+  <header>
+    <button type="button" id="files" title="All your files"><span id="title">lunapad</span></button>
+    <span id="status" role="status"></span>
+    <button type="button" id="stop" hidden>stop</button>
+    <button type="button" id="flip" title="Switch between code and notebook (Ctrl/⌘ ;)">notebook</button>
+    <div class="views" role="group" aria-label="View">
+      <button type="button" data-set-view="code">code</button>
+      <button type="button" data-set-view="both">both</button>
+      <button type="button" data-set-view="nb">notebook</button>
+    </div>
+    <button type="button" id="run" title="Run the notebook (:w)">run</button>
+    <button type="button" id="more" popovertarget="menu">more</button>
+  </header>
+  <div id="menu" popover>
+    <button type="button" id="get">Get this day’s input</button>
+    <button type="button" id="input">Paste an input…</button>
+    <button type="button" id="token">Advent of Code token…</button>
+    <button type="button" id="restart">Restart Lunula</button>
+    <hr>
+    <button type="button" id="pull">Pull from GitHub</button>
+    <button type="button" id="push">Copy, and edit on GitHub</button>
+    <button type="button" id="copy">Copy file</button>
+    <button type="button" id="download">Download file</button>
+    <hr>
+    <button type="button" id="vim" aria-pressed="true">Vim keys</button>
+    <button type="button" id="dark" aria-pressed="false">Dark theme</button>
+    <button type="button" id="help">Keys</button>
+  </div>
+  <main>
+    <section id="left" aria-label="Code"><div id="ed"></div><div id="res" hidden></div></section>
+    <section id="out" aria-label="Notebook" tabindex="-1"><div id="page"></div></section>
+  </main>
+
+  <dialog id="filesDlg" class="drawer" aria-labelledby="filesH">
+    <div class="head"><h2 id="filesH">Files</h2><form method="dialog"><button>close</button></form></div>
+    <form id="newForm" class="row"><input id="newName" placeholder="p09.lun" aria-label="New file name" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="go">New</button></form>
+    <ul id="fileList"></ul>
+    <p class="muted">Files are kept in this browser only.</p>
+  </dialog>
+  <dialog id="inputDlg" aria-labelledby="inputH">
+    <form id="inputForm" method="dialog">
+      <h2 id="inputH">Puzzle input</h2>
+      <p>Paste it here. Your code reads it as <code id="inputPath"></code>.</p>
+      <div class="row"><label for="inputName">Name</label><input id="inputName" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <textarea id="inputText" rows="10" spellcheck="false" autocapitalize="off" aria-label="Input text"></textarea>
+      <div class="row end"><button value="cancel">Cancel</button><button value="save" class="go">Save</button></div>
+    </form>
+  </dialog>
+  <dialog id="tokenDlg" aria-labelledby="tokenH">
+    <form method="dialog">
+      <h2 id="tokenH">Advent of Code token</h2>
+      <p>The value of the <code>session</code> cookie at adventofcode.com. It is kept in this browser, and sent to adventofcode.com through your own relay when you get an input.</p>
+      <div class="row"><input id="tokenText" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Session token"></div>
+      <p class="muted">Save it empty to forget it.</p>
+      <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button value="save" class="go">Save</button></div>
+    </form>
+  </dialog>
+  <dialog id="helpDlg" aria-labelledby="helpH">
+    <div class="head"><h2 id="helpH">Keys</h2><form method="dialog"><button>close</button></form></div>
+    <p>In vim’s normal mode, <kbd>,</kbd> or <kbd>\</kbd> and then:</p>
+    <dl>
+      <dt><kbd>e e</kbd></dt><dd>Evaluate the form under the cursor</dd>
+      <dt><kbd>e r</kbd></dt><dd>Evaluate the top-level form</dd>
+      <dt><kbd>e w</kbd></dt><dd>Evaluate the word</dd>
+      <dt><kbd>e b</kbd></dt><dd>Run the whole file</dd>
+      <dt><kbd>E</kbd></dt><dd>Evaluate the selection (visual mode)</dd>
+      <dt><kbd>e c</kbd></dt><dd>Clear results</dd>
+      <dt><kbd>n n</kbd></dt><dd>Switch between code and notebook</dd>
+      <dt><kbd>r r</kbd></dt><dd>Restart Lunula</dd>
+      <dt><kbd>f f</kbd></dt><dd>Files</dd>
+      <dt><kbd>g i</kbd></dt><dd>Get this day’s input</dd>
+    </dl>
+    <p>Anywhere:</p>
+    <dl>
+      <dt><kbd>Ctrl/⌘ ;</kbd></dt><dd>Switch between code and notebook</dd>
+      <dt><kbd>Ctrl/⌘ Enter</kbd></dt><dd>Evaluate the top-level form</dd>
+      <dt><kbd>:w</kbd> or <kbd>Ctrl/⌘ S</kbd></dt><dd>Save and run the notebook</dd>
+      <dt><kbd>Ctrl [</kbd></dt><dd>Escape, for keyboards without one</dd>
+    </dl>
+    <p>In the notebook:</p>
+    <dl>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous cell</dd>
+      <dt><kbd>Enter</kbd> or <kbd>i</kbd></dt><dd>Edit that cell</dd>
+      <dt><kbd>r</kbd></dt><dd>Run again</dd>
+    </dl>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
