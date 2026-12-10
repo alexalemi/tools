@@ -113,3 +113,5 @@ kbd { font: 0.85em var(--mono); background: var(--source); border: 1px solid var
 @media (max-width: 48rem) {
   header { gap: 0.15rem; } header button { padding-inline: 0.4rem; }
 }
+
+#pushList label { display: block; padding: .3rem 0; }

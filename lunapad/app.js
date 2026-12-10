@@ -299,9 +299,9 @@ addEventListener('keydown', e => {
 
 // ---------- Vim ----------
 Vim.defineEx('write', 'w', () => { runAll(); });
-Vim.defineEx('edit', 'e', (_cm, p) => { if (p.args?.[0]) openFile(p.args[0]); else showFiles(); });
+Vim.defineEx('edit', 'e', (_cm, p) => { setTimeout(() => { if (p.args?.[0]) openFile(p.args[0]); else showFiles(); }); }); // once vim is done with this editor state
 Vim.unmap(','); // it would run before ,ee could be typed
-const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput() };
+const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput(), gp: () => push(), gl: () => pull() };
 for (const [k, fn] of Object.entries({ ...keys, E: evalSelection })) {
   Vim.defineAction('luna-' + k, () => fn());
   for (const leader of [',', '\\']) Vim.mapCommand(leader + k, 'action', 'luna-' + k, {}, { context: k === 'E' ? 'visual' : 'normal' });
@@ -381,7 +381,7 @@ async function getInput() {
     if (current !== file) return;
     restart(`got ${name}`);
     if (document.body.dataset.view !== 'code') runAll();
-  } catch (e) { say('could not reach the relay'); }
+  } catch (e) { say(navigator.onLine ? 'could not reach the relay' : `offline: no input for day ${n} yet`); }
 }
 function askToken() { $('tokenText').value = prefs['lunapad:aoc'] || ''; $('tokenDlg').showModal(); }
 $('tokenDlg').onclose = () => {
@@ -394,12 +394,12 @@ $('tokenDlg').onclose = () => {
 async function pull() {
   say('pulling…');
   try {
-    const r = await fetch(`https://api.github.com/repos/${REPO.repo}/contents/${REPO.dir}?ref=${REPO.branch}`, { cache: 'no-store' });
+    const r = await fetch(`https://api.github.com/repos/${REPO.repo}/contents/${REPO.dir}?ref=${REPO.branch}`, { cache: 'no-store', headers: ghAuth() });
     if (!r.ok) throw new Error(`GitHub said ${r.status}`);
     let got = 0, kept = 0, both = 0;
     if (saveTimer) await save();
     for (const f of (await r.json()).filter(f => f.type === 'file' && f.name.endsWith('.lun'))) {
-      const b = await fetch(`https://api.github.com/repos/${REPO.repo}/git/blobs/${f.sha}`, { headers: { Accept: 'application/vnd.github.raw+json' } });
+      const b = await fetch(`https://api.github.com/repos/${REPO.repo}/git/blobs/${f.sha}`, { headers: { Accept: 'application/vnd.github.raw+json', ...ghAuth() } });
       if (!b.ok) throw new Error(`GitHub said ${b.status}`);
       const theirs = await b.text(), mine = files.get(f.name);
       if (mine?.text === theirs) { if (mine.base !== theirs) await put(f.name, theirs, { base: theirs }); }
@@ -410,10 +410,82 @@ async function pull() {
     restart([`${got} pulled`, kept && `${kept} changed here`, both && `${both} changed in both: see .github.lun`].filter(Boolean).join(', '));
   } catch (e) { say('could not pull: ' + e.message); }
 }
+// Push: one commit, on top of what GitHub has. A file that also changed there since the last pull stops it.
+const ghAuth = () => prefs['lunapad:gh'] ? { Authorization: 'Bearer ' + prefs['lunapad:gh'] } : {};
+async function gh(path, method = 'GET', body) {
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/repos/${REPO.repo}/git/${path}`, { method, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', ...ghAuth() }, body: body && JSON.stringify(body) });
+  } catch { throw new Error('no connection to GitHub'); }
+  if (r.ok) return r.json();
+  if (r.status === 401) throw new Error('GitHub did not accept the token');
+  if (r.status === 403 || r.status === 404) throw new Error('the token cannot write to ' + REPO.repo);
+  if (method === 'PATCH' && r.status === 422) throw new Error('GitHub changed meanwhile: push again');
+  throw new Error(`GitHub said ${r.status}`);
+}
+async function blobSha(t) {
+  const b = new TextEncoder().encode(t), h = new TextEncoder().encode(`blob ${b.length}\0`), all = new Uint8Array(h.length + b.length);
+  all.set(h);
+  all.set(b, h.length);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const changed = () => [...files].filter(([n, f]) => n.endsWith('.lun') && !isInput(n) && !n.endsWith('.github.lun') && n !== 'hello.lun' && f.text !== f.base).map(([n]) => n).sort();
+async function push() {
+  if (saveTimer) await save();
+  if (!prefs['lunapad:gh']) { askGh(); return; }
+  const names = changed();
+  if (!names.length) { say('nothing to push'); return; }
+  $('pushList').replaceChildren(...names.map(n => el('label', {}, el('input', { type: 'checkbox', value: n, checked: true }), ' ' + n + (files.get(n).base === undefined ? ' (new)' : ''))));
+  $('pushMsg').value = '2026: ' + names.map(n => n.replace(/\.lun$/, '')).join(', ');
+  $('pushDlg').returnValue = '';
+  $('pushDlg').showModal();
+  $('pushMsg').focus();
+  $('pushMsg').select();
+}
+$('pushCancel').onclick = () => $('pushDlg').close('');
+$('pushDlg').onclose = () => {
+  if ($('pushDlg').returnValue === 'push') commit([...$('pushList').querySelectorAll(':checked')].map(c => c.value), $('pushMsg').value.trim());
+};
+async function commit(names, message) {
+  if (!names.length) { say('nothing to push'); return; }
+  say('pushing…');
+  try {
+    const unmerged = names.find(n => files.has(n.replace(/\.lun$/, '.github.lun')));
+    if (unmerged) throw new Error(`merge ${unmerged.replace(/\.lun$/, '.github.lun')} into ${unmerged}, then delete it`);
+    const parent = (await gh(`ref/heads/${REPO.branch}`)).object.sha;
+    const base_tree = (await gh(`commits/${parent}`)).tree.sha;
+    const all = await gh(`trees/${base_tree}?recursive=1`);
+    if (all.truncated) throw new Error('the repository is too big to check');
+    const theirs = new Map(all.tree.map(t => [t.path, t.sha]));
+    const sent = new Map(names.map(n => [n, files.get(n).text])), tree = [];
+    for (const [n, t] of sent) {
+      const path = `${REPO.dir}/${n}`, sha = theirs.get(path), { base } = files.get(n);
+      if (sha === await blobSha(t)) continue; // already there
+      if (sha !== (base === undefined ? undefined : await blobSha(base))) throw new Error(`${n} changed on GitHub: pull first`);
+      tree.push({ path, mode: '100644', type: 'blob', content: t });
+    }
+    if (tree.length) {
+      const t = await gh('trees', 'POST', { base_tree, tree });
+      const c = await gh('commits', 'POST', { message: message || '2026', tree: t.sha, parents: [parent] });
+      await gh(`refs/heads/${REPO.branch}`, 'PATCH', { sha: c.sha, force: false });
+    }
+    for (const [n, t] of sent) if (files.has(n)) await put(n, files.get(n).text, { base: t });
+    say(tree.length ? `pushed ${tree.length} file${tree.length > 1 ? 's' : ''}` : 'GitHub already has these');
+  } catch (e) { say('not pushed: ' + e.message); }
+}
+function askGh() { $('ghText').value = prefs['lunapad:gh'] || ''; $('ghDlg').returnValue = ''; $('ghDlg').showModal(); $('ghText').focus(); }
+$('ghCancel').onclick = () => $('ghDlg').close('');
+$('ghDlg').onclose = () => {
+  const t = $('ghText').value.trim();
+  $('ghText').value = '';
+  if ($('ghDlg').returnValue !== 'save') return;
+  if (t) { prefs['lunapad:gh'] = t; push(); } else { delete prefs['lunapad:gh']; say('token forgotten'); }
+};
 async function copy() { await navigator.clipboard.writeText(text()); say('copied'); }
 const menu = {
   get: getInput, token: askToken, input: () => editInput(), restart: () => restart(), pull, copy,
-  push: () => {
+  push: () => push(), ghtoken: askGh,
+  ghedit: () => {
     const w = open('about:blank', '_blank'), known = files.get(current).base !== undefined;
     copy().finally(() => { w.location = known ? `https://github.com/${REPO.repo}/edit/${REPO.branch}/${REPO.dir}/${current}` : `https://github.com/${REPO.repo}/new/${REPO.branch}/${REPO.dir}?filename=${current}`; });
   },

@@ -34,7 +34,9 @@
     <button type="button" id="restart">Restart Lunula</button>
     <hr>
     <button type="button" id="pull">Pull from GitHub</button>
-    <button type="button" id="push">Copy, and edit on GitHub</button>
+    <button type="button" id="push">Push to GitHub…</button>
+    <button type="button" id="ghtoken">GitHub token…</button>
+    <button type="button" id="ghedit">Copy, and edit on GitHub</button>
     <button type="button" id="copy">Copy file</button>
     <button type="button" id="download">Download file</button>
     <hr>
@@ -71,6 +73,23 @@
       <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button value="save" class="go">Save</button></div>
     </form>
   </dialog>
+  <dialog id="ghDlg" aria-labelledby="ghH">
+    <form method="dialog">
+      <h2 id="ghH">GitHub token</h2>
+      <p>Make a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> for only the <code>advent</code> repository, with the permission <b>Contents: Read and write</b>. It is kept in this browser, and sent only to GitHub.</p>
+      <div class="row"><input id="ghText" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub token"></div>
+      <p class="muted">Save it empty to forget it.</p>
+      <div class="row end"><button type="button" id="ghCancel">Cancel</button><button value="save" class="go">Save</button></div>
+    </form>
+  </dialog>
+  <dialog id="pushDlg" aria-labelledby="pushH">
+    <form method="dialog">
+      <h2 id="pushH">Push to GitHub</h2>
+      <div id="pushList"></div>
+      <div class="row"><input id="pushMsg" autocomplete="off" aria-label="Commit message" placeholder="Commit message" required></div>
+      <div class="row end"><button type="button" id="pushCancel">Cancel</button><button value="push" class="go">Commit and push</button></div>
+    </form>
+  </dialog>
   <dialog id="helpDlg" aria-labelledby="helpH">
     <div class="head"><h2 id="helpH">Keys</h2><form method="dialog"><button>close</button></form></div>
     <p>In vim’s normal mode, <kbd>,</kbd> or <kbd>\</kbd> and then:</p>
@@ -85,6 +104,8 @@
       <dt><kbd>r r</kbd></dt><dd>Restart Lunula</dd>
       <dt><kbd>f f</kbd></dt><dd>Files</dd>
       <dt><kbd>g i</kbd></dt><dd>Get this day’s input</dd>
+      <dt><kbd>g p</kbd></dt><dd>Commit and push to GitHub</dd>
+      <dt><kbd>g l</kbd></dt><dd>Pull from GitHub</dd>
     </dl>
     <p>Anywhere:</p>
     <dl>
