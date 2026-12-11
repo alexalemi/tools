@@ -1,6 +1,6 @@
 import {
   basicSetup, EditorState, Compartment, StateEffect, StateField, Prec, EditorView, Decoration, WidgetType, keymap,
-  StreamLanguage, HighlightStyle, syntaxHighlighting, clojure, tags, vim, Vim, MarkdownIt,
+  StreamLanguage, HighlightStyle, syntaxHighlighting, clojure, tags, vim, Vim, getCM, MarkdownIt, acceptCompletion, indentMore, indentLess, parinfer,
 } from './lib.js';
 import { read, rootAt, formAt, atomAt, defName, cells } from './forms.js';
 
@@ -151,21 +151,100 @@ async function save() {
   saveTimer = null;
   if (current) await put(current, text());
 }
+// A phone can send a key as text to put in place of the selection. Outside insert mode, only vim changes the text.
+const onlyVim = EditorView.inputHandler.of(v => { const s = getCM(v)?.state.vim; return !!s && !s.insertMode; });
+
+// ---------- Parinfer ----------
+// Each edit also moves the close-parens to match the indentation, as part of the same undo step. It keeps out of a file
+// whose indentation and parens already disagree, since it would change what the code means.
+const parOn = () => prefs['lunapad:parinfer'] !== 'off' && /\.lun$/.test(current || '');
+const cursorOf = st => { const h = st.selection.main.head, l = st.doc.lineAt(h); return { cursorLine: l.number - 1, cursorX: h - l.from }; };
+let parDoc = null; // the text as Parinfer last left it
+let parPending = false; // parens by the cursor wait until it leaves the line
+function lineEdits(doc, t) {
+  const out = [], lines = t.split('\n');
+  if (lines.length !== doc.lines) return out;
+  for (let i = 1; i <= doc.lines; i++) {
+    const { from, text: a } = doc.line(i), b = lines[i - 1];
+    if (a === b) continue;
+    let p = 0, e = 0;
+    while (p < a.length && p < b.length && a[p] === b[p]) p++;
+    while (e < a.length - p && e < b.length - p && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+    out.push({ from: from + p, to: from + a.length - e, insert: b.slice(p, b.length - e) });
+  }
+  return out;
+}
+const parFilter = EditorState.transactionFilter.of(tr => {
+  if (!tr.docChanged || !parOn() || tr.isUserEvent('undo') || tr.isUserEvent('redo') || tr.isUserEvent('parinfer')) return tr;
+  parPending = true;
+  if (view.composing) return tr;
+  const was = tr.startState, old = was.doc.toString(), before = !parDoc?.eq(was.doc) && parinfer.indentMode(old, cursorOf(was));
+  if (before.success && before.text !== old) { setTimeout(() => say('Parinfer is paused: ,= fixes the indentation')); return tr; }
+  const st = tr.state, c0 = cursorOf(was), changes = [];
+  tr.changes.iterChanges((fa, ta, _fb, _tb, ins) => {
+    const l = was.doc.lineAt(fa);
+    changes.push({ lineNo: l.number - 1, x: fa - l.from, oldText: was.sliceDoc(fa, ta), newText: ins.toString() });
+  });
+  const opts = { ...cursorOf(st), prevCursorLine: c0.cursorLine, prevCursorX: c0.cursorX };
+  const r = changes.length === 1 ? parinfer.smartMode(st.doc.toString(), { ...opts, changes }) : parinfer.indentMode(st.doc.toString(), cursorOf(st));
+  const edits = r.success ? lineEdits(st.doc, r.text) : [];
+  parDoc = st.changes(edits).apply(st.doc);
+  if (!edits.length) return tr;
+  const spec = { changes: edits, sequential: true };
+  if (st.selection.ranges.length === 1 && st.selection.main.empty && r.cursorX !== undefined) {
+    const l = parDoc.line(r.cursorLine + 1);
+    spec.selection = { anchor: Math.min(l.to, l.from + r.cursorX) };
+  }
+  return [tr, spec];
+});
+function parSettle(u) {
+  if (!parPending || u.docChanged || !u.selectionSet || !parOn()) return;
+  const a = cursorOf(u.startState).cursorLine, b = cursorOf(u.state).cursorLine;
+  if (a === b) return;
+  parPending = false;
+  setTimeout(() => {
+    const st = view.state, t = st.doc.toString();
+    if (st.doc !== u.state.doc || view.composing) return;
+    // only what the cursor was holding back: if the file was out of step before that, leave it
+    if (!parDoc?.eq(st.doc)) return;
+    const r = parinfer.indentMode(t, cursorOf(st)), changes = r.success ? lineEdits(st.doc, r.text) : [];
+    if (changes.length) view.dispatch({ changes, userEvent: 'parinfer' });
+    parDoc = view.state.doc;
+  });
+}
+function fixIndent() {
+  const r = parinfer.parenMode(text()), changes = r.success ? lineEdits(view.state.doc, r.text) : [];
+  if (changes.length) view.dispatch({ changes, userEvent: 'parinfer' });
+  say(!r.success ? `line ${r.error.lineNo + 1}: ${r.error.message}` : changes.length ? `fixed ${changes.length} line${changes.length > 1 ? 's' : ''}` : 'the indentation is fine');
+}
+
+// Tab never leaves the editor. It takes a completion or indents; in vim's normal mode it does nothing.
+const typing = v => { const s = getCM(v)?.state.vim; return !s || s.insertMode || s.visualMode; };
+function tab(v) {
+  if (!typing(v) || acceptCompletion(v)) return true;
+  if (v.state.selection.ranges.some(r => !r.empty)) return indentMore(v);
+  v.dispatch(v.state.replaceSelection('  '), { scrollIntoView: true, userEvent: 'input' });
+  return true;
+}
 const extensions = () => [
   vimC.of(prefs['lunapad:vim'] === 'off' ? [] : vim({ status: true })),
   Prec.high(keymap.of([
+    { key: 'Tab', run: tab, shift: v => { if (typing(v)) indentLess(v); return true; } },
     { key: 'Mod-Enter', run: () => { evalRoot(); return true; } },
     { key: 'Mod-s', run: () => { runAll(); return true; } },
   ])),
+  onlyVim, parFilter, EditorState.languageData.of(() => [{ closeBrackets: { brackets: parOn() ? ['"'] : ['(', '[', '{', '"'] } }]),
   basicSetup, StreamLanguage.define(clojure), syntaxHighlighting(highlight), inline, EditorView.lineWrapping,
   EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Code' }),
   EditorView.updateListener.of(u => {
     if (u.docChanged) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); markStale(); }
+    parSettle(u);
     if (u.selectionSet && document.body.dataset.view === 'both') markHere(head());
   }),
 ];
-function load(t) { view.setState(EditorState.create({ doc: t, extensions: extensions() })); }
+function load(t) { parPending = false; parDoc = null; view.setState(EditorState.create({ doc: t, extensions: extensions() })); }
 view = new EditorView({ parent: $('ed') });
+view.dom.addEventListener('keydown', e => { if (e.key === 'Tab') view.setTabFocusMode(false); }, true); // or Tab soon after Esc would leave
 addEventListener('pagehide', () => saveTimer && save());
 document.addEventListener('visibilitychange', () => document.hidden && saveTimer && save());
 
@@ -301,7 +380,7 @@ addEventListener('keydown', e => {
 Vim.defineEx('write', 'w', () => { runAll(); });
 Vim.defineEx('edit', 'e', (_cm, p) => { setTimeout(() => { if (p.args?.[0]) openFile(p.args[0]); else showFiles(); }); }); // once vim is done with this editor state
 Vim.unmap(','); // it would run before ,ee could be typed
-const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput(), pp: () => showPuzzle(), gp: () => push(), gl: () => pull() };
+const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput(), pp: () => showPuzzle(), '=': fixIndent, gp: () => push(), gl: () => pull() };
 for (const [k, fn] of Object.entries({ ...keys, E: evalSelection })) {
   Vim.defineAction('luna-' + k, () => fn());
   for (const leader of [',', '\\']) Vim.mapCommand(leader + k, 'action', 'luna-' + k, {}, { context: k === 'E' ? 'visual' : 'normal' });
@@ -573,6 +652,7 @@ const menu = {
     copy().finally(() => { w.location = known ? `https://github.com/${REPO.repo}/edit/${REPO.branch}/${REPO.dir}/${current}` : `https://github.com/${REPO.repo}/new/${REPO.branch}/${REPO.dir}?filename=${current}`; });
   },
   download: () => { const a = el('a', { href: URL.createObjectURL(new Blob([text()])), download: current.split('/').pop() }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+  parinfer: () => { const on = prefs['lunapad:parinfer'] === 'off'; prefs['lunapad:parinfer'] = on ? 'on' : 'off'; $('parinfer').ariaPressed = String(on); },
   vim: () => {
     const on = prefs['lunapad:vim'] === 'off';
     prefs['lunapad:vim'] = on ? 'on' : 'off';
@@ -584,6 +664,7 @@ const menu = {
 };
 const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
 for (const [id, fn] of Object.entries(menu)) $(id).onclick = () => { $('menu').hidePopover(); fn(); };
+$('parinfer').ariaPressed = String(prefs['lunapad:parinfer'] !== 'off');
 $('vim').ariaPressed = String(prefs['lunapad:vim'] !== 'off');
 $('dark').ariaPressed = String(isDark());
 $('run').onclick = () => { if (document.body.dataset.view === 'code') setView(modal.matches ? 'nb' : 'both'); else runAll(); };

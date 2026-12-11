@@ -1,6 +1,6 @@
 // Cache first, so it opens at once with no network, or a bad one. Change VERSION with every deploy: that is what
 // makes browsers fetch the whole new set, which is used from the next load.
-const VERSION = 3, CACHE = 'lunapad-v' + VERSION;
+const VERSION = 4, CACHE = 'lunapad-v' + VERSION;
 const FILES = ['./', 'style.css', 'app.js', 'forms.js', 'lib.js', 'worker.js', 'lunula.js', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   await (await caches.open(CACHE)).addAll(FILES.map(f => new Request(f, { cache: 'reload' })));

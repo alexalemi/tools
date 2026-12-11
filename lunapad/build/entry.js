@@ -7,3 +7,6 @@ export { clojure } from '@codemirror/legacy-modes/mode/clojure';
 export { tags } from '@lezer/highlight';
 export { vim, Vim, getCM } from '@replit/codemirror-vim';
 export { default as MarkdownIt } from 'markdown-it';
+export { acceptCompletion } from '@codemirror/autocomplete';
+export { indentMore, indentLess } from '@codemirror/commands';
+export { default as parinfer } from 'parinfer';
