@@ -152,7 +152,19 @@ async function save() {
   if (current) await put(current, text());
 }
 // A phone can send a key as text to put in place of the selection. Outside insert mode, only vim changes the text.
-const onlyVim = EditorView.inputHandler.of(v => { const s = getCM(v)?.state.vim; return !!s && !s.insertMode; });
+// Such a key goes to vim, unless vim has just had it as a key.
+let byKey = false, lastKey = { key: '', at: 0 };
+const onlyVim = EditorView.inputHandler.of((v, _from, _to, t) => {
+  const cm = getCM(v), s = cm?.state.vim;
+  if (!s || s.insertMode) return false;
+  if (t.length === 1 && t !== '\n' && !(lastKey.key === t && Date.now() - lastKey.at < 100)) setTimeout(() => Vim.handleKey(cm, t, 'user'));
+  return true;
+});
+// A phone's browser can also drop or change its own selection at any time, which would end visual mode. What was
+// selected with keys changes only with keys, until the screen is touched.
+addEventListener('keydown', e => { byKey = true; lastKey = { key: e.key, at: Date.now() }; }, true);
+for (const t of ['pointerdown', 'touchstart']) addEventListener(t, () => { byKey = false; }, true);
+const keepVisual = EditorState.transactionFilter.of(tr => byKey && !tr.docChanged && tr.isUserEvent('select') && getCM(view)?.state.vim?.visualMode ? [] : tr);
 
 // ---------- Parinfer ----------
 // Each edit also moves the close-parens to match the indentation, as part of the same undo step. It keeps out of a file
@@ -233,7 +245,7 @@ const extensions = () => [
     { key: 'Mod-Enter', run: () => { evalRoot(); return true; } },
     { key: 'Mod-s', run: () => { runAll(); return true; } },
   ])),
-  onlyVim, parFilter, EditorState.languageData.of(() => [{ closeBrackets: { brackets: parOn() ? ['"'] : ['(', '[', '{', '"'] } }]),
+  onlyVim, keepVisual, parFilter, EditorState.languageData.of(() => [{ closeBrackets: { brackets: parOn() ? ['"'] : ['(', '[', '{', '"'] } }]),
   basicSetup, StreamLanguage.define(clojure), syntaxHighlighting(highlight), inline, EditorView.lineWrapping,
   EditorView.contentAttributes.of({ autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Code' }),
   EditorView.updateListener.of(u => {
