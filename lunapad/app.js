@@ -38,7 +38,7 @@ async function put(name, text, extra = {}) {
   files.set(name, f);
   try { await db('readwrite', s => s.put(f, name)); bus.postMessage({ name, f }); } catch (e) { console.error(e); say('could not save!'); }
 }
-const isInput = n => n.startsWith('input/');
+const isInput = n => n.startsWith('input/'), isPuzzle = n => n.startsWith('puzzle/');
 bus.onmessage = ({ data: { name, f } }) => { // another tab saved a file
   if (f) files.set(name, f); else files.delete(name);
   if (f && name === current && !saveTimer && f.text !== text()) load(f.text);
@@ -66,7 +66,7 @@ function boot() {
   };
   w.onerror = e => { e.preventDefault(); restart('Lunula could not start: ' + (e.message || 'reload the page')); };
   send('(try (*mkdir* "/input") (catch e nil))');
-  for (const [n, f] of files) if (n !== current) send(spit(n, f.text)); // what the code can read and import
+  for (const [n, f] of files) if (n !== current && !isPuzzle(n)) send(spit(n, f.text)); // what the code can read and import
 }
 let busyTimer;
 function busy() {
@@ -301,7 +301,7 @@ addEventListener('keydown', e => {
 Vim.defineEx('write', 'w', () => { runAll(); });
 Vim.defineEx('edit', 'e', (_cm, p) => { setTimeout(() => { if (p.args?.[0]) openFile(p.args[0]); else showFiles(); }); }); // once vim is done with this editor state
 Vim.unmap(','); // it would run before ,ee could be typed
-const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput(), gp: () => push(), gl: () => pull() };
+const keys = { ee: evalForm, er: evalRoot, ew: evalWord, eb: runAll, ec: clearResults, nn: flip, rr: () => restart(), ff: showFiles, gi: () => getInput(), pp: () => showPuzzle(), gp: () => push(), gl: () => pull() };
 for (const [k, fn] of Object.entries({ ...keys, E: evalSelection })) {
   Vim.defineAction('luna-' + k, () => fn());
   for (const leader of [',', '\\']) Vim.mapCommand(leader + k, 'action', 'luna-' + k, {}, { context: k === 'E' ? 'visual' : 'normal' });
@@ -326,13 +326,13 @@ async function openFile(name) {
   $('page').replaceChildren();
   $('res').hidden = true;
   setView(document.body.dataset.view);
-  if (prefs['lunapad:aoc'] && /^p\d+\.lun$/.test(name) && !files.has(`input/${day()}.txt`)) getInput();
+  if (prefs['lunapad:aoc'] && /^p\d+\.lun$/.test(name) && !(files.has(`input/${day()}.txt`) && files.has(`puzzle/${day()}.html`))) getInput();
 }
 function showFiles() {
   $('fileList').replaceChildren(...[...files.keys()].sort().map(n => {
     const a = el('button', { type: 'button', className: 'name', textContent: n }), x = el('button', { type: 'button', className: 'rm', textContent: 'delete' });
     if (n === current) { a.setAttribute('aria-current', 'page'); x.hidden = true; }
-    a.onclick = () => { $('filesDlg').close(); if (isInput(n)) editInput(n); else openFile(n); };
+    a.onclick = () => { $('filesDlg').close(); if (isInput(n)) editInput(n); else if (isPuzzle(n)) showPuzzle(/\d+/.exec(n)[0]); else openFile(n); };
     let armed = false;
     x.onclick = async () => {
       if (!armed) { armed = true; x.textContent = 'really?'; setTimeout(() => { armed = false; x.textContent = 'delete'; }, 3000); return; }
@@ -366,23 +366,106 @@ $('inputDlg').onclose = async () => {
   await put(n, $('inputText').value);
   restart('input saved');
 };
-// Inputs never change, so each is fetched once and kept.
-async function getInput() {
-  const name = `input/${day()}.txt`, n = Number(day()), file = current;
+// Inputs never change, so each is fetched once and kept. A puzzle changes once, when part two opens.
+async function aoc(path) {
+  let r;
+  try { r = await fetch(`${AOC}/${REPO.dir.split('/')[0]}/${path}`, { headers: { Authorization: 'Bearer ' + prefs['lunapad:aoc'] } }); } catch { throw new Error(navigator.onLine ? 'could not reach the relay' : 'you are offline'); }
+  const t = await r.text();
+  if (!r.ok) throw Object.assign(new Error(t.slice(0, 80)), { status: r.status });
+  return t;
+}
+async function getDay(d, again = false) { // -> the names of what was new
+  const input = `input/${d}.txt`, puzzle = `puzzle/${d}.html`, got = [];
+  if (!files.has(input)) { await put(input, await aoc(Number(d))); got.push(input); }
+  if (again || !files.has(puzzle)) {
+    const t = await aoc(Number(d) + '/puzzle');
+    if (t !== files.get(puzzle)?.text) { await put(puzzle, t); got.push(puzzle); }
+  }
+  return got;
+}
+const parts = d => files.get(`puzzle/${d}.html`)?.text.split('<article').length - 1 || 0;
+async function getInput(again = false) {
+  const d = day(), n = Number(d), file = current;
   if (!(n >= 1 && n <= 25)) { say('open a day first, such as p09.lun'); return; }
-  if (files.has(name)) { say(`already have ${name}`); return; }
+  if (!again && files.has(`input/${d}.txt`) && files.has(`puzzle/${d}.html`)) { say(`already have day ${n}`); return; }
   if (!prefs['lunapad:aoc']) { askToken(); return; }
+  const had = files.has(`input/${d}.txt`);
   say(`getting day ${n}…`);
   try {
-    const r = await fetch(`${AOC}/${REPO.dir.split('/')[0]}/${n}`, { headers: { Authorization: 'Bearer ' + prefs['lunapad:aoc'] } });
-    const t = await r.text();
-    if (!r.ok) { say(t.slice(0, 80)); return; }
-    await put(name, t);
+    const got = await getDay(d, again);
     if (current !== file) return;
-    restart(`got ${name}`);
-    if (document.body.dataset.view !== 'code') runAll();
-  } catch (e) { say(navigator.onLine ? 'could not reach the relay' : `offline: no input for day ${n} yet`); }
+    if (!had) restart('');
+    say(got.length ? `got day ${n}` : `nothing new for day ${n}`);
+    if (!had && document.body.dataset.view !== 'code') runAll();
+  } catch (e) { if (current === file) say(`day ${n}: ${e.message}`); }
+  if ($('puzzleDlg').open && current === file) drawPuzzle(d);
 }
+async function saveAll() {
+  if (!prefs['lunapad:aoc']) { askToken(); return; }
+  let n = 1, fresh = 0;
+  const hadNow = files.has(`input/${day()}.txt`);
+  try {
+    for (; n <= 25; n++) {
+      const d = String(n).padStart(2, '0');
+      say(`saving day ${n}…`);
+      fresh += (await getDay(d, parts(d) < 2)).length;
+    }
+  } catch (e) { if (e.status !== 404 || n === 1) { say(`stopped at day ${n}: ${e.message}`); return; } } // 404: not out yet
+  if (!hadNow && files.has(`input/${day()}.txt`)) restart('');
+  say(`days 1 to ${n - 1} are saved` + (fresh ? '' : ', nothing new'));
+}
+
+// ---------- The puzzle ----------
+// Only plain markup from the page: this one holds tokens.
+const TAGS = new Set('ARTICLE H2 P A EM STRONG B I CODE PRE UL OL LI SPAN BR S SUB SUP TABLE TBODY THEAD TR TD TH'.split(' '));
+function plain(html) {
+  const walk = n => {
+    if (n.nodeType === 3) return [n.data];
+    if (n.nodeType !== 1 || ['SCRIPT', 'STYLE', 'TEMPLATE'].includes(n.tagName)) return [];
+    const kids = [...n.childNodes].flatMap(walk);
+    if (!TAGS.has(n.tagName)) return kids;
+    const e = el(n.tagName, {}, ...kids);
+    if (n.title) e.title = n.title;
+    const href = n.getAttribute('href');
+    if (n.tagName === 'A' && href) {
+      const u = new URL(href, `https://adventofcode.com/${REPO.dir.split('/')[0]}/day/`);
+      if (u.protocol === 'https:' || u.protocol === 'http:') Object.assign(e, { href: u.href, target: '_blank', rel: 'noopener' });
+    }
+    return [e];
+  };
+  return [...new DOMParser().parseFromString(html, 'text/html').body.childNodes].flatMap(walk);
+}
+let shown = ''; // the puzzle in the dialog: reopening it keeps the place
+function drawPuzzle(d) {
+  const f = files.get(`puzzle/${d}.html`);
+  $('puzzleNote').textContent = f ? note : '';
+  if (f && shown === d + f.text) return;
+  const same = shown.startsWith(d), top = $('puzzleText').scrollTop;
+  shown = f ? d + f.text : '';
+  $('puzzleText').replaceChildren(...(f ? plain(f.text) : [el('p', { textContent: note || 'This puzzle is not saved yet.' })]));
+  $('puzzleText').scrollTop = same ? top : 0;
+}
+function showPuzzle(d = day()) {
+  if (!(Number(d) >= 1)) { say('open a day first, such as p09.lun'); return; }
+  const have = files.has(`puzzle/${d}.html`);
+  if (!have && !prefs['lunapad:aoc']) { askToken(); return; }
+  say('');
+  drawPuzzle(d);
+  if (!$('puzzleDlg').open) $('puzzleDlg').showModal();
+  $('puzzleText').focus();
+  $('puzzleAgain').hidden = d !== day();
+  if (!have) { $('puzzleNote').textContent = 'getting it…'; getInput(); }
+}
+function puzzleAgain() { if (!$('puzzleAgain').hidden) { $('puzzleNote').textContent = 'getting it again…'; getInput(true); } }
+$('puzzle').onclick = () => showPuzzle();
+$('puzzleAgain').onclick = puzzleAgain;
+$('puzzleClose').onclick = () => $('puzzleDlg').close();
+$('puzzleDlg').addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = $('puzzleText'), by = y => () => t.scrollBy(0, y), close = () => $('puzzleDlg').close();
+  const go = { j: by(60), k: by(-60), d: by(t.clientHeight / 2), u: by(-t.clientHeight / 2), g: by(-1e6), G: by(1e6), r: puzzleAgain, p: close, q: close }[e.key];
+  if (go) { e.preventDefault(); go(); }
+});
 function askToken() { $('tokenText').value = prefs['lunapad:aoc'] || ''; $('tokenDlg').showModal(); }
 $('tokenDlg').onclose = () => {
   if ($('tokenDlg').returnValue !== 'save') return;
@@ -483,7 +566,7 @@ $('ghDlg').onclose = () => {
 };
 async function copy() { await navigator.clipboard.writeText(text()); say('copied'); }
 const menu = {
-  get: getInput, token: askToken, input: () => editInput(), restart: () => restart(), pull, copy,
+  get: () => getInput(), all: saveAll, token: askToken, input: () => editInput(), restart: () => restart(), pull, copy,
   push: () => push(), ghtoken: askGh,
   ghedit: () => {
     const w = open('about:blank', '_blank'), known = files.get(current).base !== undefined;
@@ -522,5 +605,5 @@ if (!files.size) await put('hello.lun', `;; # Hello, moon
 (tagged 'html (str "<svg width='220' viewBox='0 0 110 30'>" (str/join "" (map (fn [i] (str "<circle cx='" (+ 10 (* 10 i)) "' cy='15' r='" (/ i 2.0) "' fill='steelblue'/>")) (range 10))) "</svg>"))
 `);
 document.body.dataset.view = prefs['lunapad:view'] || 'code';
-await openFile(files.has(prefs['lunapad:file']) ? prefs['lunapad:file'] : [...files.keys()].filter(n => !isInput(n)).sort().pop());
+await openFile(files.has(prefs['lunapad:file']) ? prefs['lunapad:file'] : [...files.keys()].filter(n => !isInput(n) && !isPuzzle(n)).sort().pop());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));

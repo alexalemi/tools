@@ -18,6 +18,7 @@
     <button type="button" id="files" title="All your files"><span id="title">lunapad</span></button>
     <span id="status" role="status"></span>
     <button type="button" id="stop" hidden>stop</button>
+    <button type="button" id="puzzle" title="Read the puzzle (,pp)">puzzle</button>
     <button type="button" id="flip" title="Switch between code and notebook (Ctrl/⌘ ;)">notebook</button>
     <div class="views" role="group" aria-label="View">
       <button type="button" data-set-view="code">code</button>
@@ -28,7 +29,8 @@
     <button type="button" id="more" popovertarget="menu">more</button>
   </header>
   <div id="menu" popover>
-    <button type="button" id="get">Get this day’s input</button>
+    <button type="button" id="get">Get this day’s puzzle and input</button>
+    <button type="button" id="all">Save every day for offline</button>
     <button type="button" id="input">Paste an input…</button>
     <button type="button" id="token">Advent of Code token…</button>
     <button type="button" id="restart">Restart Lunula</button>
@@ -55,6 +57,10 @@
     <ul id="fileList"></ul>
     <p class="muted">Files are kept in this browser only.</p>
   </dialog>
+  <dialog id="puzzleDlg" aria-label="Puzzle">
+    <div class="head"><span id="puzzleNote" class="muted" role="status"></span><span><button type="button" id="puzzleAgain">refresh</button><button type="button" id="puzzleClose">close</button></span></div>
+    <div id="puzzleText" class="prose" tabindex="-1"></div>
+  </dialog>
   <dialog id="inputDlg" aria-labelledby="inputH">
     <form id="inputForm" method="dialog">
       <h2 id="inputH">Puzzle input</h2>
@@ -67,7 +73,7 @@
   <dialog id="tokenDlg" aria-labelledby="tokenH">
     <form method="dialog">
       <h2 id="tokenH">Advent of Code token</h2>
-      <p>The value of the <code>session</code> cookie at adventofcode.com. It is kept in this browser, and sent to adventofcode.com through your own relay when you get an input.</p>
+      <p>The value of the <code>session</code> cookie at adventofcode.com. It is kept in this browser, and sent to adventofcode.com through your own relay when you get a puzzle or input.</p>
       <div class="row"><input id="tokenText" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Session token"></div>
       <p class="muted">Save it empty to forget it.</p>
       <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button value="save" class="go">Save</button></div>
@@ -103,7 +109,8 @@
       <dt><kbd>n n</kbd></dt><dd>Switch between code and notebook</dd>
       <dt><kbd>r r</kbd></dt><dd>Restart Lunula</dd>
       <dt><kbd>f f</kbd></dt><dd>Files</dd>
-      <dt><kbd>g i</kbd></dt><dd>Get this day’s input</dd>
+      <dt><kbd>g i</kbd></dt><dd>Get this day’s puzzle and input</dd>
+      <dt><kbd>p p</kbd></dt><dd>Read the puzzle</dd>
       <dt><kbd>g p</kbd></dt><dd>Commit and push to GitHub</dd>
       <dt><kbd>g l</kbd></dt><dd>Pull from GitHub</dd>
     </dl>
@@ -119,6 +126,12 @@
       <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous cell</dd>
       <dt><kbd>Enter</kbd> or <kbd>i</kbd></dt><dd>Edit that cell</dd>
       <dt><kbd>r</kbd></dt><dd>Run again</dd>
+    </dl>
+    <p>In the puzzle:</p>
+    <dl>
+      <dt><kbd>j</kbd> <kbd>k</kbd> <kbd>d</kbd> <kbd>u</kbd> <kbd>g</kbd> <kbd>G</kbd></dt><dd>Scroll</dd>
+      <dt><kbd>r</kbd></dt><dd>Get it again, for part two</dd>
+      <dt><kbd>p</kbd> <kbd>q</kbd> or <kbd>Esc</kbd></dt><dd>Back</dd>
     </dl>
   </dialog>
   <script type="module" src="app.js"></script>
