@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1d1b18">
+  <title>Chess Clock</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1d1b18; --panel: #29261f; --fg: #ece4d4; --dim: #a39a88; --accent: #e0a84a;
+      --line: #4a443a; --ok: #7bc96f; --bad: #e86a5c;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; line-height: 1.4;
+      display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+      overscroll-behavior: none;
+    }
+    button, input, select { font: inherit; color: var(--fg); }
+    button { touch-action: manipulation; cursor: pointer; }
+
+    /* Each half is one big button. In portrait the far player's half is turned to face them. */
+    .side {
+      flex: 1; min-height: 0; min-width: 0; border: 0; margin: 0.4rem; border-radius: 0.8rem; background: var(--panel);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2em;
+      container-type: size; position: relative;
+    }
+    .side:focus-visible { outline: 0.2rem solid #6ea8fe; outline-offset: 0.1rem; }
+    .side .time { font-size: min(27cqw, 52cqh); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
+    .side .time small { font-size: 0.55em; font-weight: 500; }
+    .side .sub { font-size: min(5cqw, 9cqh); color: var(--dim); min-height: 1.4em; }
+    .side.active { background: var(--accent); color: #1d1b18; }
+    .side.active .sub { color: #4d3a12; }
+    .side.active.low { background: #e8894a; }
+    .side.flagged { background: var(--bad); color: #1d1b18; }
+    .side.flagged .sub { color: #4a1711; }
+    .side.idle .time { opacity: 0.8; }
+    #side1 { rotate: 180deg; }
+
+    .bar { display: flex; align-items: center; justify-content: center; gap: 0.6rem; padding: 0 0.6rem; }
+    .bar button {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 0.5rem;
+      min-width: 3rem; min-height: 3rem; padding: 0.3rem 0.8rem; font-size: 1.05rem;
+    }
+    .bar button:hover { border-color: var(--accent); }
+    .bar button:focus-visible, dialog button:focus-visible, dialog input:focus-visible, dialog select:focus-visible { outline: 0.2rem solid #6ea8fe; outline-offset: 0.1rem; }
+    .bar .what { color: var(--dim); font-size: 0.9rem; min-width: 5.5rem; text-align: center; }
+    .bar a { color: var(--dim); font-size: 0.9rem; padding: 0.8rem 0.4rem; }
+
+    @media (orientation: landscape) {
+      body { flex-direction: row; }
+      #side1 { rotate: none; }
+      .bar { flex-direction: column; padding: 0.6rem 0; }
+      .bar .what { min-width: 0; writing-mode: vertical-rl; }
+    }
+
+    dialog {
+      background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 0.7rem;
+      padding: 1.1rem 1.2rem; width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); user-select: text;
+    }
+    dialog:modal, dialog::backdrop { overscroll-behavior: contain; }
+    dialog::backdrop { overflow: hidden; background: rgba(0,0,0,0.6); }
+    dialog h1 { font-size: 1.15rem; margin: 0 0 0.8rem; }
+    dialog p { margin: 0 0 0.8rem; }
+    dialog button { background: var(--bg); border: 1px solid var(--line); border-radius: 0.4rem; padding: 0.55rem 0.9rem; min-height: 2.75rem; }
+    dialog button.primary { background: var(--accent); color: #1d1b18; border-color: var(--accent); font-weight: 600; }
+    dialog button.danger { border-color: var(--bad); color: var(--bad); }
+    dialog input[type=number], dialog select {
+      background: var(--bg); border: 1px solid var(--line); border-radius: 0.4rem; padding: 0.5rem; min-height: 2.75rem;
+    }
+    dialog input[type=number] { width: 5rem; }
+    .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: 0.4rem; margin-bottom: 1rem; }
+    .presets button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+    .fields { display: grid; grid-template-columns: auto 1fr; gap: 0.6rem 0.8rem; align-items: center; margin-bottom: 1rem; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+    .muted { color: var(--dim); font-size: 0.9rem; }
+    .check { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+    .check input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <button class="side" id="side1" aria-describedby="how"><span class="time" id="time1"></span><span class="sub" id="sub1"></span></button>
+
+  <div class="bar">
+    <a href="./" aria-label="All tools">←</a>
+    <button id="pause" aria-label="Pause">⏸</button>
+    <span class="what" id="what"></span>
+    <button id="reset" aria-label="Reset the clock">↺</button>
+    <button id="openSettings" aria-label="Time control">⚙</button>
+  </div>
+
+  <button class="side" id="side0" aria-describedby="how"><span class="time" id="time0"></span><span class="sub" id="sub0"></span></button>
+
+  <p class="visually-hidden" id="how">Press your own side when you have moved. Space presses for whoever is on the move; P pauses.</p>
+  <div class="visually-hidden" id="announcer" aria-live="assertive"></div>
+
+  <dialog id="settings" aria-labelledby="settingsTitle" closedby="any">
+    <h1 id="settingsTitle">Time control</h1>
+    <div class="presets" id="presets"></div>
+    <div class="fields">
+      <label for="mins">Minutes each</label><input type="number" id="mins" min="0" max="600" step="any" inputmode="decimal">
+      <label for="inc">Seconds a move</label><input type="number" id="inc" min="0" max="600" step="1" inputmode="numeric">
+      <label for="mode">Added as</label>
+      <select id="mode">
+        <option value="fischer">Increment (Fischer)</option>
+        <option value="bronstein">Bronstein delay</option>
+        <option value="delay">Simple delay (US)</option>
+      </select>
+    </div>
+    <p class="muted" id="modeHelp"></p>
+    <label class="check"><input type="checkbox" id="sound"> Click on each press, beep when a flag falls</label>
+    <div class="row">
+      <button id="cancelSettings">Cancel</button>
+      <button class="primary" id="apply">Start a new game</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirmReset" aria-labelledby="resetTitle">
+    <h1 id="resetTitle">Reset the clock?</h1>
+    <p class="muted">Both sides go back to the starting time.</p>
+    <form method="dialog" class="row">
+      <button value="cancel" autofocus>Keep playing</button>
+      <button value="reset" class="danger">Reset</button>
+    </form>
+  </dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const PRESETS = [[1, 0], [2, 1], [3, 0], [3, 2], [5, 0], [5, 3], [10, 0], [10, 5], [15, 10], [30, 0], [45, 15], [90, 30]];
+const MODE_HELP = {
+  fischer: 'The seconds are added to your clock every time you press it, so quick moves bank time.',
+  bronstein: 'After each move you get back the time you spent on it, up to the seconds above. Your clock never grows.',
+  delay: 'Your clock waits the seconds above before it starts to run on each move. Your clock never grows.',
+};
+
+// ---------- Rules ----------
+// What a finished move costs: how many ms come off the mover's clock, given how long the move took.
+function cost(cfg, spent) {
+  if (cfg.mode === 'fischer') return spent - cfg.inc;
+  return Math.max(0, spent - cfg.inc); // Bronstein and simple delay cost the same; they differ in what you see meanwhile
+}
+// What the running clock shows `spent` ms into a move.
+function showing(cfg, left, spent) {
+  return cfg.mode === 'delay' ? left - Math.max(0, spent - cfg.inc) : left - spent;
+}
+
+// A player is "low on time" (the side turns orange) in the last twentieth of the starting time:
+// 4½ minutes of a 90-minute game, 30 seconds of a 10-minute one, and never less than 10 seconds.
+const lowMark = cfg => Math.max(10000, cfg.base / 20);
+function lowTime(ms, cfg) {
+  return ms < lowMark(cfg);
+}
+// Tenths of a second only matter at the very end, however long the game was.
+const showTenths = (ms, cfg) => ms < Math.min(20000, lowMark(cfg));
+
+function format(ms, tenths) {
+  ms = Math.max(0, ms);
+  if (tenths) {
+    const t = Math.floor(ms / 100);
+    return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}<small>.${t % 10}</small>`;
+  }
+  const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+const describe = cfg => {
+  const m = cfg.base / 60000, s = cfg.inc / 1000;
+  return `${+m.toFixed(2)}${s ? (cfg.mode === 'fischer' ? '+' : ' d') + s : '+0'}`;
+};
+
+// ---------- State ----------
+// Nothing counts down: `left` is what each side had when the current move began, and the display is
+// worked out from the wall clock. That stays right through a throttled tab or a locked phone.
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem('chess-clock:' + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem('chess-clock:' + k, JSON.stringify(v)); } catch {} };
+
+let cfg = load('cfg', { base: 5 * 60000, inc: 3000, mode: 'fischer', sound: true });
+let st = load('state', null);
+const fresh = () => ({ phase: 'ready', active: null, left: [cfg.base, cfg.base], moves: [0, 0], since: 0, spent: 0 });
+// phase: ready (nobody has pressed) | running | paused | flagged. `spent` holds the current move's time while paused.
+if (!st || !Array.isArray(st.left)) st = fresh();
+else if (st.phase === 'running') { st.phase = 'paused'; } // a reload comes back paused, as it stood when the page was last hidden
+
+const spentNow = () => st.phase === 'running' ? Date.now() - st.since : st.spent;
+const live = i => i === st.active ? showing(cfg, st.left[i], spentNow()) : st.left[i];
+const persist = () => save('state', st);
+
+function press(i) {
+  if (st.phase === 'ready') {            // whoever presses first starts the other side's clock
+    st.active = 1 - i; st.phase = 'running'; st.since = Date.now(); st.spent = 0;
+  } else if (st.phase === 'running' && i === st.active) {
+    const spent = Date.now() - st.since;
+    if (showing(cfg, st.left[i], spent) <= 0) return flag();
+    st.left[i] -= cost(cfg, spent);
+    st.moves[i]++;
+    st.active = 1 - i; st.since = Date.now(); st.spent = 0;
+  } else return;
+  click(); navigator.vibrate?.(15);
+  persist(); render(); wake();
+}
+function flag() {
+  st.left[st.active] = 0; st.phase = 'flagged';
+  beep(); navigator.vibrate?.([200, 100, 200]);
+  $('announcer').textContent = `${name(st.active)} is out of time.`;
+  persist(); render(); wake();
+}
+function togglePause() {
+  if (st.phase === 'running') { st.spent = Date.now() - st.since; st.phase = 'paused'; }
+  else if (st.phase === 'paused') { st.since = Date.now() - st.spent; st.phase = 'running'; }
+  else return;
+  persist(); render(); wake();
+}
+function reset() { st = fresh(); persist(); render(); wake(); }
+const name = i => i === 0 ? 'Near side' : 'Far side';
+
+// ---------- Display ----------
+let frame = 0;
+function render() {
+  cancelAnimationFrame(frame);
+  if (st.phase === 'running' && live(st.active) <= 0) return flag();
+  for (const i of [0, 1]) {
+    const ms = live(i), on = i === st.active && st.phase !== 'ready', low = lowTime(ms, cfg) && st.phase !== 'ready';
+    const el = $('side' + i);
+    el.className = 'side ' + (st.phase === 'flagged' && on ? 'flagged' : on && st.phase === 'running' ? 'active' : 'idle') + (low ? ' low' : '');
+    const html = format(ms, on && st.phase !== 'ready' && showTenths(ms, cfg));
+    if ($('time' + i).innerHTML !== html) $('time' + i).innerHTML = html;
+    let sub = st.moves[i] ? `${st.moves[i]} move${st.moves[i] > 1 ? 's' : ''}` : '';
+    if (st.phase === 'ready') sub = 'Press to start the other clock';
+    else if (st.phase === 'flagged' && on) sub = 'Out of time';
+    else if (st.phase === 'paused' && on) sub = 'Paused';
+    else if (on && cfg.mode === 'delay' && spentNow() < cfg.inc) sub = `delay ${Math.ceil((cfg.inc - spentNow()) / 1000)}`;
+    if ($('sub' + i).textContent !== sub) $('sub' + i).textContent = sub;
+    el.setAttribute('aria-label', `${name(i)}: ${$('time' + i).textContent}${sub ? ', ' + sub : ''}`);
+  }
+  const pause = $('pause');
+  pause.textContent = st.phase === 'paused' ? '▶' : '⏸';
+  pause.setAttribute('aria-label', st.phase === 'paused' ? 'Resume' : 'Pause');
+  pause.disabled = st.phase === 'ready' || st.phase === 'flagged';
+  $('what').textContent = describe(cfg);
+  if (st.phase === 'running') frame = requestAnimationFrame(render);
+}
+
+// ---------- Screen, sound ----------
+let lock = null;
+async function wake() {   // keep the screen on while a clock is running
+  const want = st.phase === 'running' && document.visibilityState === 'visible';
+  try {
+    if (want && !lock && navigator.wakeLock) {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { lock = null; });
+    } else if (!want && lock) { const l = lock; lock = null; await l.release(); }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { wake(); render(); }); // the lock is dropped whenever the page is hidden
+addEventListener('pagehide', () => { if (st.phase === 'running') st.spent = Date.now() - st.since; persist(); });
+
+let audio = null;
+function tone(freq, ms, gain) {
+  if (!cfg.sound) return;
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = freq; o.type = 'square';
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + ms / 1000);
+  } catch {}
+}
+const click = () => tone(900, 40, 0.08);
+const beep = () => { tone(440, 700, 0.15); };
+
+// ---------- Input ----------
+for (const i of [0, 1]) {
+  const el = $('side' + i);
+  // pointerdown, not click: a click waits for the finger to lift, and a slap on the clock shouldn't.
+  el.addEventListener('pointerdown', e => { if (e.button === 0) { e.preventDefault(); press(i); } });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); press(i); } });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+document.addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+  if (e.key === ' ' && !e.target.closest?.('.bar button')) { e.preventDefault(); press(st.phase === 'ready' ? 1 : st.active); }
+  else if (e.key.toLowerCase() === 'p') togglePause();
+});
+$('pause').onclick = togglePause;
+
+const confirmReset = $('confirmReset');
+$('reset').onclick = () => {
+  if (st.phase === 'ready') return;
+  if (st.phase === 'running') togglePause();
+  if (st.phase === 'flagged') return reset();   // the game is over; nothing to lose
+  confirmReset.showModal();
+};
+confirmReset.addEventListener('close', () => {
+  if (confirmReset.returnValue === 'reset') reset();
+  confirmReset.returnValue = '';
+});
+
+// ---------- Settings ----------
+const settings = $('settings');
+function fill(base, inc) {
+  $('mins').value = +(base / 60000).toFixed(2); $('inc').value = inc / 1000;
+  markPreset();
+}
+function markPreset() {
+  for (const b of $('presets').children) b.setAttribute('aria-pressed', +b.dataset.m === +$('mins').value && +b.dataset.s === +$('inc').value);
+  $('modeHelp').textContent = +$('inc').value ? MODE_HELP[$('mode').value] : 'No time is added: when your clock runs out, it runs out.';
+}
+$('presets').innerHTML = PRESETS.map(([m, s]) => `<button type="button" data-m="${m}" data-s="${s}">${m}+${s}</button>`).join('');
+$('presets').onclick = e => { const b = e.target.closest('button'); if (b) fill(b.dataset.m * 60000, b.dataset.s * 1000); };
+for (const id of ['mins', 'inc', 'mode']) $(id).addEventListener('input', markPreset);
+$('openSettings').onclick = () => {
+  if (st.phase === 'running') togglePause();
+  $('mode').value = cfg.mode; $('sound').checked = cfg.sound;
+  fill(cfg.base, cfg.inc);
+  $('apply').textContent = st.phase === 'ready' ? 'Set the clock' : 'Start a new game';
+  settings.showModal();
+};
+$('cancelSettings').onclick = () => settings.close();
+$('apply').onclick = () => {
+  const mins = Math.min(600, Math.max(0, +$('mins').value || 0)), inc = Math.min(600, Math.max(0, Math.round(+$('inc').value || 0)));
+  if (!mins && !inc) { $('mins').focus(); return; }
+  cfg = { base: Math.max(1000, Math.round(mins * 60000)), inc: inc * 1000, mode: $('mode').value, sound: $('sound').checked };
+  save('cfg', cfg);
+  settings.close();
+  reset();
+};
+// Sound is the one setting that shouldn't cost you the game in progress.
+$('sound').onchange = () => { cfg.sound = $('sound').checked; save('cfg', cfg); };
+// Click-outside for browsers without <dialog closedby>.
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = e => { const r = settings.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let pressedOutside = false;
+  settings.addEventListener('pointerdown', e => { pressedOutside = outside(e); });
+  settings.addEventListener('pointerup', e => { if (pressedOutside && outside(e)) settings.close(); });
+}
+
+render();
+window.chessClock = { get st() { return st; }, get cfg() { return cfg; }, press, live };
+</script>
+</body>
+</html>

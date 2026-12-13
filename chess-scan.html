@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Scoresheet Review</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1d1b18; --panel: #29261f; --fg: #ece4d4; --dim: #a39a88; --accent: #e0a84a; --line: #4a443a;
+      --light: #ecd9b4; --dark: #a9794f; --last: rgba(244, 211, 94, 0.45);
+      --check: radial-gradient(circle, #ff4d4d 0%, rgba(255,77,77,0.55) 45%, transparent 75%);
+      --ok: #7bc96f; --bad: #e86a5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg);
+      font-family: system-ui, sans-serif; line-height: 1.4;
+      display: flex; justify-content: center; padding: 1rem;
+      -webkit-tap-highlight-color: transparent;
+    }
+    main { width: min(100%, 34rem); }
+    h1 { font-size: 1.4rem; margin: 0 0 0.75rem; }
+    h1 a { color: inherit; text-decoration: none; }
+    h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+    a { color: var(--accent); }
+    button, .filebtn {
+      font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+      border-radius: 0.4rem; padding: 0.45rem 0.8rem; cursor: pointer; touch-action: manipulation; display: inline-block;
+    }
+    button:hover, .filebtn:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #1d1b18; border-color: var(--accent); font-weight: 600; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button[aria-disabled=true] { opacity: 0.45; cursor: default; }
+    :focus-visible { outline: 0.2rem solid #6ea8fe; outline-offset: 0.1rem; }
+    .filebtn:has(input:focus-visible) { outline: 0.2rem solid #6ea8fe; outline-offset: 0.1rem; }
+    .panel { background: var(--panel); border-radius: 0.5rem; padding: 0.9rem 1rem; margin-bottom: 0.9rem; }
+    .panel p { margin: 0 0 0.6rem; }
+    .panel > :last-child { margin-bottom: 0; }
+    .panel button, .panel .filebtn { background: var(--bg); }
+    .panel button.primary { background: var(--accent); }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .muted { color: var(--dim); font-size: 0.9rem; }
+    .err { color: var(--bad); }
+    .good { color: var(--ok); }
+    textarea, input[type=password], select {
+      font: inherit; width: 100%; background: #15130f; color: var(--fg);
+      border: 1px solid var(--line); border-radius: 0.4rem; padding: 0.5rem 0.6rem;
+    }
+    textarea { font-family: ui-monospace, monospace; font-size: 0.9rem; resize: vertical; display: block; }
+    .field { margin: 0.6rem 0; }
+    .field label { display: block; font-size: 0.9rem; color: var(--dim); margin-bottom: 0.2rem; }
+    details summary { cursor: pointer; color: var(--dim); }
+    details { margin: 0.6rem 0; }
+
+    .thumbs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0; }
+    .thumbs:empty { display: none; }
+    .thumb { position: relative; }
+    .thumb .view { padding: 0; border-radius: 0.3rem; overflow: hidden; display: block; }
+    .thumb img { display: block; height: 5.5rem; width: auto; max-width: 8rem; object-fit: cover; }
+    .thumb .rm { position: absolute; top: -0.4rem; right: -0.4rem; width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; line-height: 1; background: var(--bg); }
+    #photoView { background: var(--bg); border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.5rem; max-width: 96vw; max-height: 96dvh; }
+    #photoView:modal, #photoView::backdrop { overscroll-behavior: contain; }
+    #photoView::backdrop { overflow: hidden; background: rgba(0,0,0,0.75); }
+    #photoView img { display: block; max-width: 100%; max-height: calc(96dvh - 4.5rem); margin-bottom: 0.5rem; }
+
+    #problem { border-left: 0.25rem solid var(--bad); padding-left: 0.7rem; margin-top: 0.7rem; }
+    #problem .sugg button { font-family: ui-monospace, monospace; }
+
+    .board-wrap { position: relative; }
+    .board {
+      display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1;
+      border-radius: 0.3rem; overflow: hidden; user-select: none; box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+    }
+    .sq { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    .sq.l { background: var(--light); } .sq.d { background: var(--dark); }
+    .sq.last::before { content: ''; position: absolute; inset: 0; background: var(--last); }
+    .sq.check::before { content: ''; position: absolute; inset: 0; background: var(--check); }
+    .coord { position: absolute; font-size: clamp(0.55rem, 1.8vw, 0.75rem); font-weight: 600; opacity: 0.75; pointer-events: none; }
+    .coord::before { content: attr(data-c); }
+    .coord.f { right: 0.2rem; bottom: 0.05rem; } .coord.r { left: 0.2rem; top: 0.05rem; }
+    .sq.l .coord { color: var(--dark); } .sq.d .coord { color: var(--light); }
+    .pc { position: relative; z-index: 1; font-size: clamp(1.8rem, 9.5vw, 3.4rem); line-height: 1; pointer-events: none; }
+    .pc.w { color: #fff; -webkit-text-stroke: 1.5px #222; paint-order: stroke fill; text-shadow: 0 2px 2px rgba(0,0,0,0.3); }
+    .pc.b { color: #1a1a1a; -webkit-text-stroke: 0.5px #000; text-shadow: 0 1px 1px rgba(255,255,255,0.2); }
+    .arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+    .arrow line { stroke: #2f7d4f; stroke-width: 0.17; stroke-linecap: round; opacity: 0.8; }
+    .arrow circle { fill: #2f7d4f; opacity: 0.8; }
+
+    #review { margin-top: 0.9rem; }
+    .evalbar { height: 0.6rem; background: #0f0d0b; border-radius: 0.3rem; overflow: hidden; margin-bottom: 0.6rem; }
+    .evalbar div { height: 100%; width: 50%; background: #f5efe2; transition: width 0.2s; }
+    @media (prefers-reduced-motion: reduce) { .evalbar div { transition: none; } }
+    #graph { display: block; width: 100%; height: 4.5rem; background: #0f0d0b; border-radius: 0.3rem; margin-top: 0.7rem; cursor: pointer; touch-action: pan-y; }
+    #graph .area { fill: #f5efe2; }
+    #graph .mid { stroke: var(--dim); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 3 3; }
+    #graph .now { stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+    .moves {
+      margin-top: 0.9rem; font-family: ui-monospace, monospace; font-size: 0.9rem;
+      display: grid; grid-template-columns: 2.5rem 1fr 1fr; row-gap: 0.15rem; max-height: 12rem; overflow-y: auto;
+    }
+    .moves .n { color: var(--dim); }
+    .moves button { font: inherit; text-align: left; background: none; border: 0; border-radius: 0.2rem; padding: 0 0.25rem; min-block-size: 24px; }
+    @media (pointer: coarse) { .moves button { min-block-size: 2.25rem; } }
+    .moves button[aria-current] { background: var(--line); }
+    .moves .bad { color: var(--accent); } .moves .blunder { color: var(--bad); }
+    .moves .unsure { text-decoration: underline dotted var(--dim); text-underline-offset: 0.2em; }
+    .controls { margin-top: 0.9rem; }
+    table { border-collapse: collapse; font-size: 0.9rem; margin-top: 0.9rem; width: 100%; }
+    th, td { text-align: right; padding: 0.2rem 0.5rem; font-weight: normal; }
+    th:first-child, td:first-child { text-align: left; }
+    thead th { color: var(--dim); }
+    footer { margin-top: 1.5rem; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1><a href="./">♞ Scoresheet Review</a></h1>
+
+  <div class="panel">
+    <p>Photograph a chess scoresheet and have Claude read the moves, or paste a game. Stockfish then goes through it in your browser.</p>
+    <div class="row">
+      <label class="filebtn">Add photos<input type="file" id="files" accept="image/*" multiple class="visually-hidden"></label>
+      <label class="filebtn" id="cameraBtn">Use camera<input type="file" id="camera" accept="image/*" capture="environment" class="visually-hidden"></label>
+      <button class="primary" id="read" disabled>Read the moves</button>
+      <button id="stop" hidden>Stop</button>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <p class="muted" id="rstatus" role="status"></p>
+    <details id="settings">
+      <summary>Claude API settings</summary>
+      <div class="field"><label for="key">Anthropic API key</label>
+        <input type="password" id="key" placeholder="sk-ant-..." autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="model">Model</label>
+        <select id="model">
+          <option value="claude-opus-5-5">Claude Opus 5.5</option>
+          <option value="claude-fable-5-2">Claude Fable 5.2 (most capable, priciest)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
+        </select></div>
+      <div class="field"><label for="prompt">Instructions</label>
+        <textarea id="prompt" rows="8"></textarea>
+        <button id="resetPrompt" style="margin-top:0.4rem;font-size:0.8rem">Reset to default</button></div>
+      <p class="muted">Reading uploads the photos to Anthropic's API, billed to your key. The key and model are the ones the
+        <a href="scan.html">Page Scanner</a> uses; they are kept in this browser's local storage and sent nowhere else.
+        Get a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.
+        Pasting a game needs no key.</p>
+    </details>
+
+    <div class="field"><label for="pgn">Moves <span id="pgnHint">— paste a PGN or type them: 1. e4 e5 2. Nf3 …</span></label>
+      <textarea id="pgn" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+    <p id="check" role="status" class="muted"></p>
+    <div id="problem" hidden>
+      <p id="problemText"></p>
+      <div class="row sugg" id="sugg"></div>
+      <p class="muted" style="margin-top:0.6rem"><button id="showProblem">Show it in the text</button> <span id="problemRest"></span></p>
+    </div>
+  </div>
+
+  <section id="game" hidden>
+    <h2 id="players"></h2>
+    <div class="board-wrap">
+      <div class="board" id="board" role="img"></div>
+      <svg class="arrow" id="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
+    </div>
+
+    <div class="panel" id="review">
+      <div class="evalbar" id="evalBar" role="meter" aria-label="White's winning chances" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+      <div class="row">
+        <button id="rvFirst" aria-label="First position">⏮</button>
+        <button id="rvPrev" aria-label="Previous move">◀</button>
+        <button id="rvNext" aria-label="Next move">▶</button>
+        <button id="rvLast" aria-label="Last position">⏭</button>
+        <strong id="rvScore"></strong>
+        <span class="muted" id="rvProgress" style="margin-left:auto"></span>
+      </div>
+      <p id="rvBest" style="margin-top:0.6rem"></p>
+      <svg id="graph" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game"></svg>
+    </div>
+
+    <div class="moves" id="moves"></div>
+
+    <table id="summary" hidden>
+      <thead><tr><th></th><th>Inaccuracies ?!</th><th>Mistakes ?</th><th>Blunders ??</th></tr></thead>
+      <tbody id="summaryBody"></tbody>
+    </table>
+
+    <div class="row controls">
+      <button id="flip">Flip board</button>
+      <button id="copyPgn">Copy PGN</button>
+      <span class="err" id="err" role="status"></span>
+    </div>
+
+    <footer>
+      <p class="muted">Stockfish is <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.1">Stockfish.js 19</a>
+        (<a href="engines/stockfish/Copying.txt">GPLv3</a>), running in your browser. Want to play instead? <a href="chess.html">P2P Chess</a>.</p>
+    </footer>
+  </section>
+
+  <dialog id="photoView" aria-label="Scoresheet photo" closedby="any">
+    <img id="photoBig" alt="Scoresheet photo">
+    <form method="dialog" class="row"><button autofocus>Close</button></form>
+  </dialog>
+  <div class="visually-hidden" id="announcer" aria-live="polite"></div>
+</main>
+
+<script type="module">
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+import { stockfish } from './engines/engines.js?v=2';
+
+const $ = id => document.getElementById(id);
+const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function announce(text) { $('announcer').textContent = ''; setTimeout(() => { $('announcer').textContent = text; }, 50); }
+
+// ---------------------------------------------------------------- reading the moves
+// What Claude is told about the sheet. Written for short algebraic notation in English;
+// it is editable per device under "Claude API settings". The page understands a trailing
+// [?] as "unsure of this move".
+const DEFAULT_PROMPT = `These photos show a handwritten chess scoresheet: numbered rows, White's move in the left column and Black's in the right, sometimes continuing in a second pair of columns or on another page.
+
+Transcribe the game as PGN.
+
+- First give tag lines for whatever the sheet says: [White "..."], [Black "..."], [Date "..."], [Event "..."], [Result "..."]. Leave out tags the sheet doesn't give.
+- Then the moves. The sheet is in short algebraic notation with English piece letters (K, Q, R, B, N; pawn moves have no letter), so write them the same way: 1. e4 e5 2. Nf3 Nc6 ...
+- Follow the game on a board as you read. Every move must be legal in the position reached, so when a scrawl could be two things (a/d, c/e, g/9, B/R, 1/7), choose the reading that is legal and makes sense.
+- Fix notation, not chess: add a missing "x" or "+", but never replace a clearly written move with a better one.
+- If you had to guess a move, write [?] straight after it, like Nbd7[?]. If a move is unreadable and nothing legal fits, write ??? in its place and carry on with the rest.
+- Ignore clock times, signatures and anything crossed out.
+
+Reply with the PGN only.`;
+
+const MAX_EDGE = 2576;                // Claude's high-resolution image limit (long edge, px)
+const MAX_PHOTOS = 8;
+// The key and model are shared with scan.html (same origin, same 'scan-' names); the prompt is this page's own.
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+$('key').value = store.get('scan-key', '');
+$('model').value = store.get('scan-model', 'claude-opus-5-5');
+if (!$('model').value) $('model').value = 'claude-opus-5-5';
+$('prompt').value = store.get('chess-scan-prompt', DEFAULT_PROMPT);
+$('key').addEventListener('change', () => store.set('scan-key', $('key').value.trim()));
+$('model').addEventListener('change', () => store.set('scan-model', $('model').value));
+$('prompt').addEventListener('change', () => store.set('chess-scan-prompt', $('prompt').value));
+$('resetPrompt').addEventListener('click', () => { $('prompt').value = DEFAULT_PROMPT; store.set('chess-scan-prompt', DEFAULT_PROMPT); });
+if (!matchMedia('(pointer: coarse)').matches) $('cameraBtn').hidden = true; // on a desktop it is just a second file picker
+
+let photos = [];   // { blob, url } — already shrunk to what Claude reads
+function setRStatus(msg, err) { $('rstatus').textContent = msg; $('rstatus').classList.toggle('err', !!err); }
+
+async function shrink(file) {
+  let bmp;                                                // decoded the way scan.html does, so phone photos come out upright
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { bmp = new Image(); bmp.src = URL.createObjectURL(file); await bmp.decode(); }
+  const k = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.(); if (bmp.src) URL.revokeObjectURL(bmp.src);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('could not encode');
+  return blob;
+}
+async function addFiles(list) {
+  for (const f of list) {
+    if (photos.length >= MAX_PHOTOS) { setRStatus(`Up to ${MAX_PHOTOS} photos at a time.`, true); break; }
+    try { const blob = await shrink(f); photos.push({ blob, url: URL.createObjectURL(blob) }); setRStatus(''); }
+    catch (e) { setRStatus(`Couldn't open ${f.name || 'that photo'} as an image.`, true); }
+  }
+  drawThumbs();
+}
+function drawThumbs() {
+  $('thumbs').innerHTML = photos.map((p, i) =>
+    `<div class="thumb"><button class="view" data-i="${i}" aria-label="Look at photo ${i + 1}"><img src="${p.url}" alt=""></button>` +
+    `<button class="rm" data-rm="${i}" aria-label="Remove photo ${i + 1}">×</button></div>`).join('');
+  $('read').disabled = !photos.length || !!aborter;
+}
+$('thumbs').onclick = e => {
+  const rm = e.target.closest('[data-rm]'), view = e.target.closest('[data-i]');
+  if (rm) { URL.revokeObjectURL(photos.splice(+rm.dataset.rm, 1)[0].url); drawThumbs(); }
+  else if (view) { $('photoBig').src = photos[+view.dataset.i].url; $('photoView').showModal(); }
+};
+for (const id of ['files', 'camera']) $(id).addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
+// Dropping or pasting an image works too.
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith('image/'))); });
+document.addEventListener('paste', e => {
+  const imgs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (imgs.length) { e.preventDefault(); addFiles(imgs); }
+});
+if (!('closedBy' in HTMLDialogElement.prototype)) {   // click-outside where <dialog closedby> is missing
+  const d = $('photoView');
+  const outside = e => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let pressedOutside = false;
+  d.addEventListener('pointerdown', e => { pressedOutside = outside(e); });
+  d.addEventListener('pointerup', e => { if (pressedOutside && outside(e)) d.close(); });
+}
+
+async function base64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+// The API call is the one scan.html makes, with a different prompt.
+let aborter = null;
+async function read() {
+  const key = $('key').value.trim();
+  if (!key) { $('settings').open = true; $('key').focus(); setRStatus('Add your Anthropic API key first.', true); return; }
+  if (!photos.length) return;
+  const model = $('model').value, out = $('pgn'), before = out.value;
+  $('read').disabled = true;
+  const images = [];
+  for (const p of photos) images.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await base64(p.blob) } });
+  const many = images.length > 1 ? `These ${images.length} photos are parts of one scoresheet, in order.\n\n` : '';
+  const body = {
+    model, max_tokens: 64000, stream: true,
+    output_config: { effort: 'medium' },
+    messages: [{ role: 'user', content: [...images, { type: 'text', text: many + ($('prompt').value.trim() || DEFAULT_PROMPT) }] }],
+  };
+  const headers = {
+    'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
+    'anthropic-dangerous-direct-browser-access': 'true',   // required for calls made straight from a page
+  };
+  // If a safety classifier declines, let the API retry on another model in the
+  // same call (Haiku has no server-side fallback).
+  if (!model.includes('haiku')) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+
+  $('stop').hidden = false;
+  setRStatus('Sending…');
+  aborter = new AbortController();
+  let stop = null, usage = null, got = '';
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal: aborter.signal });
+    if (!res.ok) {
+      const raw = await res.text(); let msg = raw;
+      try { msg = JSON.parse(raw).error.message; } catch (e) {}
+      throw new Error(`${res.status}: ${msg}`);
+    }
+    setRStatus('Reading the scoresheet…');
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf('\n\n')) >= 0) {      // one SSE event per blank-line-terminated block
+        const block = buf.slice(0, cut); buf = buf.slice(cut + 2);
+        const line = block.split('\n').find(l => l.startsWith('data:'));
+        if (!line) continue;
+        let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
+        if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
+          got += ev.delta.text; out.value = got; out.scrollTop = out.scrollHeight; setRStatus('Writing out the moves…');
+        } else if (ev.type === 'message_delta') { stop = ev.delta.stop_reason; usage = ev.usage; }
+        else if (ev.type === 'error') throw new Error(ev.error.message || ev.error.type);
+      }
+    }
+    if (stop === 'refusal') setRStatus('Claude declined to read this.', true);
+    else if (stop === 'max_tokens') setRStatus('Stopped at the length limit — the game may be incomplete.', true);
+    else setRStatus('Done' + (usage && usage.output_tokens ? ` · ${usage.output_tokens} output tokens` : '') + '. Check the moves against the sheet; you can edit them below.');
+  } catch (e) {
+    if (e.name === 'AbortError') setRStatus('Stopped.');
+    else setRStatus(e instanceof TypeError ? 'Network error — could not reach api.anthropic.com.' : 'Claude API error ' + e.message, true);
+  } finally {
+    aborter = null;
+    $('stop').hidden = true;
+    if (!got) out.value = before;      // nothing came back: leave what was there
+    drawThumbs();
+    textChanged(true);
+  }
+}
+$('read').addEventListener('click', read);
+$('stop').addEventListener('click', () => aborter && aborter.abort());
+
+// ---------------------------------------------------------------- from text to a legal game
+// Every move-like word in the text with where it sits, so a bad one can be pointed at and replaced.
+// Tags, comments, variations and NAGs are blanked rather than removed to keep those positions true.
+function tokens(text) {
+  const blank = s => ' '.repeat(s.length);
+  const clean = text.replace(/\[[^\]\n]*\]|\{[^}]*\}|;[^\n]*|\$\d+|```\w*/g, blank).replace(/\([^()]*\)/g, blank).replace(/\([^()]*\)/g, blank);
+  const out = [];
+  let result = null;
+  for (const m of clean.matchAll(/\S+/g)) {
+    let raw = m[0], start = m.index;
+    const num = /^\d+\s*\.+|^\.{2,}|^…/.exec(raw);          // "12.", "12...", or glued on: "12.Nf3"
+    if (num) { raw = raw.slice(num[0].length); start += num[0].length; }
+    if (!raw || /^\d+$/.test(raw) || /^e\.?p\.?$/i.test(raw)) continue;
+    if (/^(1-0|0-1|1\/2-1\/2|½-½|\*)$/.test(raw)) { result = raw.replace('½-½', '1/2-1/2'); break; }
+    const end = start + raw.length;
+    let san = raw.replace(/[!?]+$/, '');
+    if (/^\?+$/.test(raw)) san = raw;                        // "???" = an unreadable move; it will fail, as it should
+    const castle = /^[0Oo]-[0Oo](-[0Oo])?/.exec(san);
+    if (castle) san = (castle[1] ? 'O-O-O' : 'O-O') + san.slice(castle[0].length);
+    out.push({ san, start, end, unsure: text.startsWith('[?]', end) });
+  }
+  return { tokens: out, result };
+}
+const tags = text => Object.fromEntries([...text.matchAll(/\[(\w+)\s+"([^"\n]*)"\]/g)].map(m => [m[1], m[2]]));
+
+// What a written move comes down to once the things people leave out or add are gone.
+const bare = s => s.replace(/[x+#=:\-]/g, '');
+function playWritten(chess, san) {
+  try { return chess.move(san, { strict: false }); } catch {}   // chess.js already forgives Nge2, e2e4, Pe4
+  const legal = chess.moves();
+  let hits = legal.filter(l => bare(l) === bare(san));                                   // exd5 written as "ed5", Qh5 as "Qh5+"
+  if (hits.length !== 1) hits = legal.filter(l => bare(l).toLowerCase() === bare(san).toLowerCase());   // "nf3"
+  return hits.length === 1 ? chess.move(hits[0]) : null;
+}
+function distance(a, b) {   // Levenshtein
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const t = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = t;
+    }
+  }
+  return row[b.length];
+}
+// Legal moves that could be what the hand meant: at most two slips of the pen away.
+function lookalikes(chess, san) {
+  const want = bare(san);
+  return chess.moves().map(l => ({ l, d: Math.min(distance(bare(l), want), distance(bare(l).toLowerCase(), want.toLowerCase()) + 0.5) }))
+    .filter(x => x.d <= 2).sort((a, b) => a.d - b.d).slice(0, 6).map(x => x.l);
+}
+
+// Words before the first move that couldn't be moves ("Here is the PGN:") are passed over.
+const moveLike = s => /^([KQRBNP]?[a-h]?[1-8]?[x:\-]?[a-h][1-8](=?[QRBN])?|O-O(-O)?|\?+)[+#]?$/i.test(s);
+function parseGame(text) {
+  const { tokens: all, result } = tokens(text);
+  const toks = all.slice(Math.max(0, all.findIndex(t => moveLike(t.san))));
+  const chess = new Chess(), steps = [{ fen: chess.fen() }];
+  let problem = null;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i], mv = playWritten(chess, t.san);
+    if (!mv) {
+      problem = { ...t, ply: steps.length, white: chess.turn() === 'w', suggestions: lookalikes(chess, t.san), rest: toks.length - i - 1 };
+      break;
+    }
+    steps.push({ fen: chess.fen(), san: mv.san, from: mv.from, to: mv.to, unsure: t.unsure,
+      done: chess.isCheckmate() ? { mate: chess.turn() === 'w' ? -0.1 : 0.1, done: 'Checkmate' } : chess.isStalemate() ? { cp: 0, done: 'Stalemate' } : undefined });   // sheets play on past repetitions and bare kings
+  }
+  return { steps, problem, result, tags: tags(text) };
+}
+
+// ---------------------------------------------------------------- analysis
+// White's winning chances (0-100); the curve lichess fitted to real games.
+function winChance({ cp, mate }) {
+  if (mate !== undefined) return mate > 0 ? 100 : 0;
+  return 100 / (1 + Math.exp(-0.00368208 * cp));
+}
+// Mark for a move that cost its player this many points of winning chances.
+const judge = lost => lost >= 15 ? '??' : lost >= 10 ? '?' : lost >= 5 ? '?!' : '';
+function scoreText({ cp, mate }) {
+  if (mate !== undefined) return `${mate > 0 ? 'White' : 'Black'} mates in ${Math.abs(mate)}`;
+  return (cp > 0 ? '+' : cp < 0 ? '−' : '') + (Math.abs(cp) / 100).toFixed(1);
+}
+const fromUci = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+function lineText(fen, ucis) {
+  const c = new Chess(fen), out = [];
+  for (const u of ucis.slice(0, 6)) { try { out.push(c.move(fromUci(u)).san); } catch { break; } }
+  return out;
+}
+
+let game = { steps: [{ fen: new Chess().fen() }], problem: null, result: null, tags: {} };
+let ply = 0, flipped = false;
+const evals = new Map();     // fen -> Stockfish's verdict; survives edits, so fixing move 30 doesn't redo moves 1-29
+let engine = null, busy = false;
+const resultOf = st => st.done || evals.get(st.fen);
+
+async function analyse() {
+  if (busy) return;
+  busy = true;
+  try {
+    for (;;) {
+      const steps = game.steps;
+      const st = resultOf(steps[ply]) ? steps.find(x => !resultOf(x)) : steps[ply];   // what's on screen goes first
+      if (!st || steps.length < 2) break;
+      engine ??= stockfish();
+      const res = await engine.analyse(st.fen, 18, 600);
+      evals.set(st.fen, res);
+      renderReview(); renderMoves();
+    }
+    $('err').textContent = '';
+  } catch (e) {
+    console.warn('analysis failed', e);
+    engine?.stop(); engine = null;
+    $('err').textContent = 'Stockfish couldn\'t load. Edit the moves or reload to try again.';
+  }
+  busy = false;
+}
+
+// ---------------------------------------------------------------- the text box
+let timer = 0;
+function textChanged(now) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const text = $('pgn').value;
+    store.set('chess-scan-pgn', text);
+    const wasLast = ply === game.steps.length - 1;
+    game = parseGame(text);
+    ply = wasLast || ply >= game.steps.length ? game.steps.length - 1 : ply;
+    renderAll();
+    analyse();
+  }, now ? 0 : 350);
+}
+$('pgn').addEventListener('input', () => textChanged());
+$('showProblem').onclick = () => {
+  const p = game.problem; if (!p) return;
+  const box = $('pgn');
+  box.focus(); box.setSelectionRange(p.start, p.end);
+  // Scroll the selection into view: a textarea doesn't do it by itself everywhere.
+  const lines = box.value.slice(0, p.start).split('\n').length - 1;
+  box.scrollTop = Math.max(0, lines * parseFloat(getComputedStyle(box).lineHeight || 20) - box.clientHeight / 2);
+};
+$('sugg').onclick = e => {
+  const b = e.target.closest('button'), p = game.problem;
+  if (!b || !p) return;
+  const box = $('pgn');
+  box.value = box.value.slice(0, p.start) + b.dataset.san + box.value.slice(p.end + (p.unsure ? 3 : 0));
+  textChanged(true);
+  announce(`Changed to ${b.dataset.san}`);
+};
+
+function renderCheck() {
+  const { steps, problem, result } = game, n = steps.length - 1, empty = !$('pgn').value.trim();
+  const check = $('check');
+  $('pgnHint').hidden = !empty;
+  $('problem').hidden = !problem;
+  check.className = 'muted';
+  if (empty) { check.textContent = ''; return; }
+  const unsure = steps.filter(s => s.unsure).length;
+  if (!problem) {
+    check.className = n ? 'good' : 'muted';
+    check.textContent = n ? `${n} half-moves, all legal${result && result !== '*' ? `, result ${result}` : ''}.` + (unsure ? ` ${unsure} marked as a guess (underlined below) — worth a look at the sheet.` : '') : 'No moves found yet.';
+    return;
+  }
+  const label = `${Math.ceil(problem.ply / 2)}${problem.white ? '.' : '…'} ${problem.san}`;
+  check.textContent = n ? `The first ${n} half-moves are legal and are shown below.` : '';
+  $('problemText').innerHTML = `<strong class="err">${esc(label)}</strong> isn't a legal move for ${problem.white ? 'White' : 'Black'} here.` +
+    (problem.suggestions.length ? ' Legal moves that look like it:' : ' Nothing legal looks like it, so an earlier move was probably misread — step back through the game against the sheet.');
+  $('sugg').innerHTML = problem.suggestions.map(s => `<button data-san="${esc(s)}">${esc(s)}</button>`).join('');
+  $('problemRest').textContent = problem.rest ? `${problem.rest} more move${problem.rest > 1 ? 's' : ''} after it ${problem.rest > 1 ? 'are' : 'is'} waiting.` : '';
+}
+
+// ---------------------------------------------------------------- board and review
+const boardEl = $('board'), cells = [];
+for (let i = 0; i < 64; i++) { const el = document.createElement('div'); boardEl.append(el); cells.push(el); }
+
+function goTo(p) { ply = Math.max(0, Math.min(game.steps.length - 1, p)); renderBoard(); renderReview(); renderMoves(); analyse(); }
+function moveName(i) { return i ? `${Math.ceil(i / 2)}${i % 2 ? '.' : '…'} ${game.steps[i].san}` : 'the start'; }
+
+function renderBoard() {
+  const files = 'abcdefgh', step = game.steps[ply], view = new Chess(step.fen);
+  let checkSq = null;
+  if (view.inCheck()) for (const row of view.board()) for (const p of row) if (p && p.type === 'k' && p.color === view.turn()) checkSq = p.square;
+  for (let i = 0; i < 64; i++) {
+    const r = flipped ? i >> 3 : 7 - (i >> 3), f = flipped ? 7 - (i & 7) : i & 7;
+    const sq = files[f] + (r + 1), el = cells[i], p = view.get(sq);
+    el.className = 'sq ' + ((r + f) % 2 ? 'l' : 'd') + (step.san && (sq === step.from || sq === step.to) ? ' last' : '') + (sq === checkSq ? ' check' : '');
+    el.innerHTML = (p ? `<span class="pc ${p.color}">${GLYPH[p.type]}</span>` : '') +
+      ((i & 7) === 0 ? `<span class="coord r" data-c="${r + 1}"></span>` : '') + (i >> 3 === 7 ? `<span class="coord f" data-c="${files[f]}"></span>` : '');
+  }
+  boardEl.setAttribute('aria-label', `The position after ${moveName(ply)}`);
+}
+
+function moveMark(i) { // i = ply of the position after the move
+  const before = resultOf(game.steps[i - 1]), after = resultOf(game.steps[i]);
+  if (!before || !after) return '';
+  const gain = winChance(after) - winChance(before);
+  return judge(i % 2 ? -gain : gain);
+}
+
+function renderReview() {
+  const { steps } = game, st = steps[ply], res = resultOf(st);
+  const off = (id, on) => $(id).setAttribute('aria-disabled', on); // stays focusable, unlike `disabled`
+  off('rvFirst', ply === 0); off('rvPrev', ply === 0);
+  off('rvNext', ply === steps.length - 1); off('rvLast', ply === steps.length - 1);
+  const left = steps.filter(x => !resultOf(x)).length;
+  $('rvProgress').textContent = left ? `analysing, ${left} left` : '';
+  const pct = res ? winChance(res) : 50;
+  $('evalBar').firstElementChild.style.width = pct + '%';
+  $('evalBar').setAttribute('aria-valuenow', Math.round(pct));
+  $('rvScore').textContent = res ? res.done || scoreText(res) : '…';
+  $('evalBar').setAttribute('aria-valuetext', $('rvScore').textContent);
+  const line = res?.pv ? lineText(st.fen, res.pv) : [];
+  $('rvBest').textContent = line.length ? `Best: ${line[0]}${line.length > 1 ? ` (then ${line.slice(1).join(' ')})` : ''}` : res ? '' : 'Analysing…';
+  $('arrow').innerHTML = '';
+  if (res?.pv) {
+    const at = sq => {
+      const f = sq.charCodeAt(0) - 97, r = sq[1] - 1;
+      return flipped ? [7.5 - f, r + 0.5] : [f + 0.5, 7.5 - r];
+    };
+    const [x1, y1] = at(res.pv[0].slice(0, 2)), [x2, y2] = at(res.pv[0].slice(2, 4));
+    $('arrow').innerHTML = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x2}" cy="${y2}" r="0.22"/>`;
+  }
+
+  // The whole game at a glance: the white area is White's share of the winning chances.
+  const n = Math.max(1, steps.length - 1), g = $('graph');
+  g.setAttribute('viewBox', `0 0 ${n} 100`);
+  let last = 50;
+  const pts = steps.map((s, i) => { const r = resultOf(s); if (r) last = winChance(r); return `${i},${(100 - last).toFixed(1)}`; });
+  g.innerHTML = `<polygon class="area" points="0,100 ${pts.join(' ')} ${n},100"/><line class="mid" x1="0" y1="50" x2="${n}" y2="50"/><line class="now" x1="${ply}" y1="0" x2="${ply}" y2="100"/>`;
+
+  const marks = { w: { '?!': 0, '?': 0, '??': 0 }, b: { '?!': 0, '?': 0, '??': 0 } };
+  for (let i = 1; i < steps.length; i++) { const m = moveMark(i); if (m) marks[i % 2 ? 'w' : 'b'][m]++; }
+  $('summary').hidden = left > 0 || steps.length < 2;
+  const who = c => esc(game.tags[c === 'w' ? 'White' : 'Black'] || (c === 'w' ? 'White' : 'Black'));
+  $('summaryBody').innerHTML = ['w', 'b'].map(c => `<tr><td>${who(c)}</td><td>${marks[c]['?!']}</td><td>${marks[c]['?']}</td><td>${marks[c]['??']}</td></tr>`).join('');
+}
+
+function renderMoves() {
+  const { steps } = game;
+  let html = '';
+  const cell = i => {
+    if (i >= steps.length) return '<span></span>';
+    const mark = moveMark(i), cls = (mark === '??' ? 'blunder' : mark ? 'bad' : '') + (steps[i].unsure ? ' unsure' : '');
+    return `<button data-ply="${i}" class="${cls}"${steps[i].unsure ? ' title="Claude was unsure of this move"' : ''}${ply === i ? ' aria-current="true"' : ''}>${steps[i].san}${mark}</button>`;
+  };
+  for (let i = 1; i < steps.length; i += 2) html += `<span class="n">${(i + 1) / 2}.</span>${cell(i)}${cell(i + 1)}`;
+  const movesEl = $('moves'), focused = movesEl.contains(document.activeElement) && document.activeElement.dataset.ply;
+  const top = movesEl.scrollTop;
+  movesEl.innerHTML = html;
+  if (focused) movesEl.querySelector(`[data-ply="${focused}"]`)?.focus({ preventScroll: true });
+  movesEl.scrollTop = top;
+  const cur = movesEl.querySelector('[aria-current]');
+  if (!cur) movesEl.scrollTop = 0;
+  else {
+    const c = cur.getBoundingClientRect(), m = movesEl.getBoundingClientRect();
+    if (c.top < m.top) movesEl.scrollTop -= m.top - c.top;
+    else if (c.bottom > m.bottom) movesEl.scrollTop += c.bottom - m.bottom;
+  }
+}
+
+function renderAll() {
+  renderCheck();
+  $('game').hidden = game.steps.length < 2;
+  const { White, Black, Date: date, Event: event } = game.tags;
+  $('players').textContent = White || Black ? `${White || 'White'} – ${Black || 'Black'}` : 'The game';
+  if (White || Black) $('players').textContent += [event, date].filter(x => x && !/^\?+$/.test(x)).map(x => ` · ${x}`).join('');
+  renderBoard(); renderReview(); renderMoves();
+}
+
+$('moves').onclick = e => { const b = e.target.closest('button'); if (b) goTo(+b.dataset.ply); };
+$('rvFirst').onclick = () => goTo(0);
+$('rvPrev').onclick = () => goTo(ply - 1);
+$('rvNext').onclick = () => goTo(ply + 1);
+$('rvLast').onclick = () => goTo(Infinity);
+$('flip').onclick = () => { flipped = !flipped; renderBoard(); renderReview(); };
+$('graph').addEventListener('pointerdown', e => {
+  const r = $('graph').getBoundingClientRect();
+  goTo(Math.round((e.clientX - r.left) / r.width * (game.steps.length - 1)));
+});
+document.addEventListener('keydown', e => {
+  if ($('game').hidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('dialog') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  goTo(ply + d);
+  announce(`${moveName(ply)}, ${$('rvScore').textContent}`);
+});
+
+function pgnText() {
+  const { steps, result, tags: t } = game;
+  const head = Object.entries(t).map(([k, v]) => `[${k} "${v}"]`).join('\n');
+  let body = '';
+  for (let i = 1; i < steps.length; i++) body += (i % 2 ? `${(i + 1) / 2}. ` : '') + steps[i].san + ' ';
+  return (head ? head + '\n\n' : '') + body + (result || '*') + '\n';
+}
+$('copyPgn').onclick = async () => {
+  const b = $('copyPgn'), label = b.textContent;
+  try { await navigator.clipboard.writeText(pgnText()); b.textContent = '✓ Copied'; }
+  catch { b.textContent = 'Couldn\'t copy'; }
+  setTimeout(() => { b.textContent = label; }, 1500);
+};
+
+$('pgn').value = store.get('chess-scan-pgn', '');
+textChanged(true);
+window.chessScan = { get game() { return game; }, get ply() { return ply; }, evals, parseGame, goTo };
+</script>
+</body>
+</html>
