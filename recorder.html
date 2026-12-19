@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1d1b18">
+  <title>Voice Notes</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1d1b18; --panel: #29261f; --fg: #ece4d4; --dim: #a39a88; --accent: #e0a84a;
+      --line: #4a443a; --bad: #e86a5c;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
+      font-family: system-ui, sans-serif; line-height: 1.45; overflow-wrap: break-word;
+      -webkit-tap-highlight-color: transparent;
+    }
+    main {
+      width: min(100%, 38rem); margin: auto;
+      padding: max(2rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    }
+    h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+    button, textarea { font: inherit; color: var(--fg); }
+    button {
+      min-height: 2.75rem; background: var(--panel); border: 1px solid var(--line); border-radius: 0.5rem;
+      padding: 0.5rem 1rem; cursor: pointer; touch-action: manipulation;
+    }
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: 0.6; cursor: default; }
+    :is(button, input, textarea, a):focus-visible { outline: 0.2rem solid #6ea8fe; outline-offset: 0.15rem; }
+    .muted { color: var(--dim); font-size: 0.9rem; }
+
+    #recorder { display: grid; justify-items: center; gap: 0.8rem; margin-bottom: 1.5rem; }
+    #levels { width: 100%; height: 5rem; background: #15130f; border: 1px solid var(--line); border-radius: 0.6rem; }
+    #time { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+    #record { width: 4.5rem; height: 4.5rem; padding: 0; border-radius: 50%; display: grid; place-items: center; border-width: 2px; }
+    #record::before { content: ''; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--bad); transition: 0.15s; }
+    #record.on::before { width: 1.6rem; height: 1.6rem; border-radius: 0.3rem; }
+    label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+    input[type=checkbox] { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+    #status { min-height: 1.45em; text-align: center; }
+    #status.err { color: var(--bad); }
+
+    #notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+    #notes li { background: var(--panel); border: 1px solid var(--line); border-radius: 0.8rem; padding: 1rem; display: grid; gap: 0.7rem; }
+    #notes audio { width: 100%; }
+    #notes textarea {
+      width: 100%; min-height: 4.5rem; field-sizing: content; resize: vertical; background: #15130f;
+      border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.6rem 0.7rem;
+    }
+    #notes button { background: var(--bg); }
+    .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+    .delete { margin-left: auto; }
+    .delete.sure { border-color: var(--bad); color: var(--bad); }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Voice Notes</h1>
+    <section id="recorder" aria-label="Recorder">
+      <canvas id="levels" aria-hidden="true"></canvas>
+      <div id="time" role="timer">0:00</div>
+      <button id="record" aria-label="Record"></button>
+      <label><input type="checkbox" id="clean" checked> Reduce background noise</label>
+      <div id="status" class="muted" role="status"></div>
+    </section>
+    <ul id="notes"></ul>
+    <p class="muted" id="about">Notes are kept in this browser, and never sent anywhere. Transcription is in English and runs on your device, after downloading a speech model (about 77 MB) the first time. Clearing this site's data deletes your notes, so download any you want to keep.</p>
+  </main>
+
+  <template id="noteTemplate">
+    <li>
+      <div class="muted when"></div>
+      <audio controls preload="metadata"></audio>
+      <textarea aria-label="Transcript" hidden></textarea>
+      <div class="row">
+        <button class="transcribe">Transcribe</button>
+        <button class="copy" hidden>Copy text</button>
+        <button class="download">Download</button>
+        <button class="delete">Delete</button>
+      </div>
+    </li>
+  </template>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+
+// Should a note be transcribed as soon as it's recorded, or wait for its Transcribe button?
+// `note.duration` is in seconds. `modelReady` is whether the speech model has been downloaded before.
+// Transcribing takes battery, more for longer notes, and the first time also downloads about 77 MB.
+function autoTranscribe(note, modelReady) {
+  return modelReady;
+}
+
+const prefs = {
+  get(k) { try { return localStorage.getItem('recorder-' + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem('recorder-' + k, v); } catch {} },
+};
+function status(text, bad = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('err', bad);
+}
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// ---------- Storage: { id, created, duration, blob, text }, where text is null until transcribed ----------
+const db = new Promise((resolve, reject) => {
+  const open = indexedDB.open('recorder', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('notes', { keyPath: 'id' });
+  open.onsuccess = () => resolve(open.result);
+  open.onerror = () => reject(open.error);
+});
+db.catch(() => {}); // reported by whoever uses it
+async function store(method, ...args) {
+  const tx = (await db).transaction('notes', method === 'getAll' ? 'readonly' : 'readwrite');
+  const req = tx.objectStore('notes')[method](...args);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve(req.result);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+const save = note => store('put', note).catch(e => {
+  console.warn(e);
+  status("Couldn't save to this browser's storage. Download the note before closing the page.", true);
+});
+
+// ---------- Recording ----------
+// AAC first, as it plays nearly everywhere. Browsers that can't write it use Opus.
+const TYPE = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
+  .find(t => window.MediaRecorder?.isTypeSupported(t));
+let session = null; // the recording under way
+
+function micError(e) {
+  if (e.name === 'NotAllowedError') return 'The browser blocked the microphone. Allow it for this site, then try again.';
+  if (e.name === 'NotFoundError') return 'No microphone was found on this device.';
+  if (e.name === 'NotReadableError') return "Couldn't open the microphone. Another app may be using it.";
+  return `Couldn't record. ${e.message}`;
+}
+
+async function start() {
+  $('record').disabled = true;
+  status('');
+  let stream, ctx;
+  try {
+    if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('This needs an up-to-date browser, over https.');
+    const clean = $('clean').checked;
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { noiseSuppression: clean, echoCancellation: clean, autoGainControl: true, channelCount: 1 },
+    });
+    ctx = new AudioContext();
+    await ctx.resume();
+    let node = ctx.createMediaStreamSource(stream);
+    if (clean) { // rumble from traffic, fans and handling sits below the voice
+      const lowCut = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 85 });
+      node = node.connect(lowCut);
+    }
+    const analyser = new AnalyserNode(ctx, { fftSize: 2048 });
+    const out = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 });
+    node.connect(analyser);
+    node.connect(out);
+
+    const recorder = new MediaRecorder(out.stream, { mimeType: TYPE, audioBitsPerSecond: 64000 });
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => finish(chunks);
+    const [mic] = stream.getAudioTracks();
+    mic.onended = stop; // unplugged, or taken by a phone call: keep what we have
+    recorder.start(1000);
+    session = { stream, ctx, recorder, analyser, created: Date.now(), began: performance.now(), levels: [], nextLevel: 0 };
+    if (clean && mic.getSettings().noiseSuppression !== true) status("This browser can't reduce noise itself, so only low rumble is being removed.");
+  } catch (e) {
+    console.warn(e);
+    stream?.getTracks().forEach(t => t.stop());
+    ctx?.close();
+    status(micError(e), true);
+    return;
+  } finally {
+    $('record').disabled = false;
+  }
+  $('record').classList.add('on');
+  $('record').ariaLabel = 'Stop';
+  $('clean').disabled = true;
+  document.title = '● Recording';
+  stayAwake();
+  draw();
+}
+
+function stop() {
+  if (!session || session.recorder.state === 'inactive') return;
+  session.duration = (performance.now() - session.began) / 1000;
+  session.recorder.stop(); // then finish()
+}
+
+async function finish(chunks) {
+  const { stream, ctx, recorder, created, began, lock } = session;
+  const duration = session.duration ?? (performance.now() - began) / 1000;
+  session = null;
+  stream.getTracks().forEach(t => t.stop());
+  ctx.close();
+  lock?.release().catch(() => {});
+  $('record').classList.remove('on');
+  $('record').ariaLabel = 'Record';
+  $('clean').disabled = false;
+  $('time').textContent = '0:00';
+  document.title = 'Voice Notes';
+  drawLevels([]);
+  if (!chunks.length) { status('Nothing was recorded.', true); return; }
+
+  const note = { id: crypto.randomUUID(), created, duration, blob: new Blob(chunks, { type: recorder.mimeType }), text: null };
+  status('');
+  const view = show(note);
+  await save(note);
+  navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear notes when space is short
+  if (autoTranscribe(note, prefs.get('model') === 'ready')) view.transcribe();
+}
+
+$('record').onclick = () => session ? stop() : start();
+$('clean').checked = prefs.get('clean') !== 'off';
+$('clean').onchange = () => prefs.set('clean', $('clean').checked ? 'on' : 'off');
+addEventListener('beforeunload', e => { if (session) e.preventDefault(); });
+
+async function stayAwake() {
+  const mine = session;
+  if (!mine || document.hidden) return;
+  try {
+    const lock = await navigator.wakeLock?.request('screen');
+    if (session === mine) mine.lock = lock; else lock?.release();
+  } catch (e) { console.warn(e); }
+}
+document.addEventListener('visibilitychange', stayAwake); // the lock is dropped whenever the page is hidden
+
+// ---------- Level display: the last few seconds, newest at the right ----------
+const BAR = 5; // px per reading
+function draw() {
+  if (!session) return;
+  requestAnimationFrame(draw);
+  const elapsed = performance.now() - session.began;
+  $('time').textContent = clock(elapsed / 1000);
+  if (elapsed < session.nextLevel) return;
+  session.nextLevel = elapsed + 50;
+  const buf = new Float32Array(session.analyser.fftSize);
+  session.analyser.getFloatTimeDomainData(buf);
+  session.levels.push(Math.sqrt(buf.reduce((sum, x) => sum + x * x, 0) / buf.length));
+  drawLevels(session.levels);
+}
+function drawLevels(levels) {
+  const c = $('levels'), g = c.getContext('2d'), w = c.clientWidth, h = c.clientHeight;
+  c.width = w * devicePixelRatio; c.height = h * devicePixelRatio;
+  g.scale(devicePixelRatio, devicePixelRatio);
+  g.fillStyle = '#e0a84a';
+  levels.slice(-Math.ceil(w / BAR)).reverse().forEach((level, i) => {
+    const db = 20 * Math.log10(level + 1e-6);
+    const size = Math.max(2, Math.min(1, (db + 60) / 60) * (h - 12)); // -60 dB is silent
+    g.fillRect(w - (i + 1) * BAR, (h - size) / 2, BAR - 2, size);
+  });
+}
+
+// ---------- Transcription ----------
+let worker = null;
+const jobs = new Map(); // note id -> { progress, resolve, reject }
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker('recorder-worker.js', { type: 'module' });
+  worker.onmessage = ({ data: m }) => {
+    if (m.type === 'loading') {
+      for (const job of jobs.values()) job.progress(`Getting speech model… ${Math.round(m.percent)}%`);
+      return;
+    }
+    const job = jobs.get(m.id);
+    if (m.type === 'working') { prefs.set('model', 'ready'); job?.progress('Transcribing…'); return; }
+    jobs.delete(m.id);
+    if (m.type === 'done') job?.resolve(m.text); else job?.reject(new Error(m.message));
+  };
+  worker.onerror = e => { // it never started, most likely because we're offline
+    e.preventDefault();
+    worker.terminate();
+    worker = null;
+    for (const job of jobs.values()) job.reject(new Error("Couldn't load the transcriber. Check your internet connection."));
+    jobs.clear();
+  };
+  return worker;
+}
+async function speechToText(note, progress) {
+  // Whisper wants 16 kHz mono; decoding in a 16 kHz context resamples for us.
+  const audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await note.blob.arrayBuffer());
+  const samples = audio.getChannelData(0).slice();
+  if (!samples.some(x => Math.abs(x) > 0.01)) return ''; // Whisper makes words up when given silence
+  return new Promise((resolve, reject) => {
+    jobs.set(note.id, { progress, resolve, reject });
+    getWorker().postMessage({ id: note.id, samples }, [samples.buffer]);
+  });
+}
+
+// ---------- The list ----------
+function show(note) {
+  const li = $('noteTemplate').content.cloneNode(true).firstElementChild;
+  const q = s => li.querySelector(s);
+  const audio = q('audio'), text = q('textarea'), button = q('.transcribe'), del = q('.delete');
+  const when = new Date(note.created);
+  q('.when').textContent = `${when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${clock(note.duration)}`;
+
+  // Recorded files often don't say how long they are, which breaks the seek bar. Seeking past the end makes
+  // the browser work it out.
+  audio.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(audio.duration)) return;
+    audio.addEventListener('durationchange', () => { audio.currentTime = 0; }, { once: true });
+    audio.currentTime = 1e7;
+  }, { once: true });
+  const url = URL.createObjectURL(note.blob);
+  audio.src = url;
+
+  let gone = false;
+  function render() {
+    const done = note.text !== null;
+    text.hidden = q('.copy').hidden = !done;
+    text.value = note.text ?? '';
+    text.placeholder = 'No speech was found. You can type here.';
+    button.hidden = !!note.text; // transcribing again would replace any corrections
+    button.textContent = done ? 'Try again' : 'Transcribe';
+  }
+  async function transcribe() {
+    button.disabled = text.disabled = true;
+    button.textContent = 'Preparing…';
+    try {
+      const result = await speechToText(note, t => { button.textContent = t; });
+      if (gone) return;
+      note.text = result;
+      await save(note);
+    } catch (e) {
+      console.warn(e);
+      if (!gone) status(`Couldn't transcribe. ${e.message}`, true);
+    }
+    button.disabled = text.disabled = false;
+    render();
+  }
+  button.onclick = () => { status(''); transcribe(); };
+  let saving;
+  text.oninput = () => { // not only on leaving the box, in case the page is closed first
+    note.text = text.value;
+    clearTimeout(saving);
+    saving = setTimeout(() => { if (!gone) save(note); }, 300);
+  };
+  text.onchange = render;
+  q('.copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(text.value); status('Copied.'); }
+    catch { text.select(); status('Press copy on your keyboard or menu.'); }
+  };
+  q('.download').onclick = () => {
+    const a = document.createElement('a'), pad = n => String(n).padStart(2, '0');
+    const ext = /mp4/.test(note.blob.type) ? 'm4a' : /ogg/.test(note.blob.type) ? 'ogg' : 'webm';
+    a.href = url;
+    a.download = `note-${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}-${pad(when.getHours())}${pad(when.getMinutes())}.${ext}`;
+    a.click();
+  };
+  const unsure = () => { del.classList.remove('sure'); del.textContent = 'Delete'; };
+  del.onblur = unsure;
+  del.onclick = async () => {
+    if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Really delete?'; return; }
+    try { await store('delete', note.id); }
+    catch (e) { console.warn(e); status("Couldn't delete that note.", true); return; }
+    gone = true;
+    li.remove();
+    URL.revokeObjectURL(url);
+    status('Deleted.');
+    $('record').focus();
+  };
+  render();
+  $('notes').prepend(li);
+  return { transcribe };
+}
+
+try {
+  for (const note of (await store('getAll')).sort((a, b) => a.created - b.created)) show(note);
+} catch (e) {
+  console.warn(e);
+  status("This browser isn't letting the page store notes, so download any you record.", true);
+}
+</script>
+</body>
+</html>
