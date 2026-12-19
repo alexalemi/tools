@@ -65,6 +65,12 @@
       border-radius: 0.6rem; border: 1px solid var(--line); object-fit: contain;
     }
 
+    /* Watching someone's screen: keep the buttons, and where there's room your own picture, off it */
+    #call.watching #tiles { bottom: calc(4.2rem + var(--bottom)); }
+    @media (min-width: 45rem) {
+      #call.watching #self { inset: auto var(--right) var(--bottom) auto; width: auto; max-width: 9rem; height: 3.8rem; }
+    }
+
     #invite {
       position: absolute; top: var(--top); left: var(--left); right: var(--right); margin: auto; width: min(26rem, 100% - var(--left) - var(--right));
       background: rgb(41 38 31 / 0.94); border: 1px solid var(--line); border-radius: 0.8rem; padding: 1rem 1.1rem;
@@ -77,7 +83,7 @@
     }
     #dock > * { pointer-events: auto; }
     #status:empty { display: none; }
-    #bar { display: flex; gap: 0.8rem; }
+    #bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; }
     #bar button { width: 3.5rem; height: 3.5rem; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(41 38 31 / 0.92); }
     #bar button[aria-pressed=true] { background: var(--fg); color: #1d1b18; }
     #bar #hangup { background: #c9402f; border-color: #c9402f; color: #fff; }
@@ -135,6 +141,9 @@
         </button>
         <button id="cam" aria-pressed="false" aria-label="Turn camera off" title="Camera off (v)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-4v10l-6-4"/><path class="slash" d="M4 3l16 18"/></svg>
+        </button>
+        <button id="screen" aria-pressed="false" aria-label="Share screen" title="Share screen (s)" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 14V7.5M9 10l3-3 3 3"/></svg>
         </button>
         <button id="flip" aria-label="Switch between front and back camera" title="Switch camera" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg>
@@ -221,15 +230,40 @@ function mediaError(e) {
 }
 // Gets a fresh track, and swaps it in for everyone already on the call.
 async function renew(kind) {
-  const old = track(kind);
-  if (kind === 'video') old?.stop(); // phones can't open both cameras at once
-  const [fresh] = (await capture(kind)).getTracks();
-  if (!stream) { fresh.stop(); return; } // hung up meanwhile
+  const mine = stream;
+  if (kind === 'video') track(kind)?.stop(); // phones can't open both cameras at once
+  await swapIn((await capture(kind)).getTracks()[0], mine);
+}
+async function swapIn(fresh, mine) {
+  if (stream !== mine) { fresh.stop(); return; } // hung up meanwhile
+  const old = track(fresh.kind);
   if (old) { stream.removeTrack(old); old.stop(); }
   stream.addTrack(fresh);
   watch(fresh);
   if (old) await conn?.replaceTrack(old, fresh);
   else if (tiles.size) await conn.addStream(stream, { target: [...tiles.keys()] });
+}
+// Sharing your screen puts it in place of your camera, which is off until you stop.
+let screenTrack = null, cameraWasOn = false;
+const isSharing = () => !!screenTrack && track('video') === screenTrack && screenTrack.readyState === 'live';
+async function startShare() {
+  const mine = stream;
+  let shared;
+  try { shared = await navigator.mediaDevices.getDisplayMedia({ video: true }); }
+  catch (e) { if (e.name === 'NotAllowedError') return; throw e; } // closed the picker
+  const [fresh] = shared.getVideoTracks();
+  fresh.contentHint = 'detail'; // sharp text matters more than smooth motion
+  const wasOn = isOn('video');
+  await swapIn(fresh, mine);
+  if (stream !== mine) return;
+  screenTrack = fresh; cameraWasOn = wasOn;
+  fresh.onended = () => change(stopShare, 'turn the camera back on'); // the browser's own "Stop sharing" button
+  if (fresh.readyState === 'ended') await stopShare(); // already pressed
+}
+async function stopShare() {
+  screenTrack?.stop();
+  screenTrack = null;
+  if (cameraWasOn) await renew('video'); // otherwise the ended track counts as "camera off"
 }
 // A phone call or unplugged camera ends a track. Pressing its button gets a new one.
 const watch = t => { t.onended = () => { if (stream?.getTracks().includes(t)) renderSelf(); }; };
@@ -237,9 +271,12 @@ const watch = t => { t.onended = () => { if (stream?.getTracks().includes(t)) re
 function renderSelf() {
   const mic = isOn('audio'), cam = isOn('video');
   $('mic').ariaPressed = String(!mic); $('cam').ariaPressed = String(!cam);
-  $('self').classList.toggle('mirror', facing === 'user');
+  const screen = isSharing();
+  $('screen').ariaPressed = String(screen);
+  $('cam').disabled = $('flip').disabled = screen;
+  $('self').classList.toggle('mirror', facing === 'user' && !screen);
   $('self').hidden = !cam;
-  sendState?.({ mic, cam }).catch(e => console.warn(e));
+  sendState?.({ mic, cam, screen }).catch(e => console.warn(e));
 }
 let busy = false; // one device change at a time
 async function change(fn, what) {
@@ -248,7 +285,7 @@ async function change(fn, what) {
   try { await fn(); status(''); }
   catch (e) { console.warn(e); status(`Couldn't ${what}. ${mediaError(e)}`); }
   busy = false;
-  if (stream) renderSelf();
+  if (stream) { renderSelf(); fit(); }
 }
 const toggle = (kind, what) => change(async () => {
   const t = track(kind);
@@ -257,6 +294,7 @@ const toggle = (kind, what) => change(async () => {
 }, what);
 $('mic').onclick = () => toggle('audio', 'turn on the microphone');
 $('cam').onclick = () => toggle('video', 'turn on the camera');
+$('screen').onclick = () => change(isSharing() ? stopShare : startShare, isSharing() ? 'turn the camera back on' : 'share the screen');
 $('flip').onclick = () => change(async () => {
   const before = facing;
   facing = before === 'user' ? 'environment' : 'user';
@@ -277,7 +315,7 @@ function addTile(id) {
   video.onresize = fit;
   el.append(video, note, tag);
   $('tiles').append(el);
-  tiles.set(id, { el, video, note, tag, stream: null, state: { mic: true, cam: true }, link: 'connected' });
+  tiles.set(id, { el, video, note, tag, stream: null, state: { mic: true, cam: true, screen: false }, link: 'connected' });
 }
 function removeTile(id) {
   const t = tiles.get(id);
@@ -288,6 +326,7 @@ function removeTile(id) {
 }
 function render() {
   $('call').classList.toggle('connected', tiles.size > 0);
+  $('call').classList.toggle('watching', [...tiles.values()].some(t => t.state.screen));
   $('invite').hidden = tiles.size > 0;
   for (const t of tiles.values()) {
     const lost = t.link === 'disconnected' || t.link === 'failed';
@@ -299,11 +338,13 @@ function render() {
   document.title = tiles.size ? '● On a call' : 'Waiting… · Video Call';
   fit();
 }
-// Fill the space when the picture is the same way round as the space; otherwise show all of it.
+// Fill the space when the picture is the same way round as the space; otherwise, or for a screen, show all of it.
 function fit() {
+  const screens = new Set([...tiles.values()].filter(t => t.state.screen).map(t => t.video));
+  if (isSharing()) screens.add($('self'));
   for (const v of document.querySelectorAll('.tile video, #self')) {
     if (v.id === 'self' && tiles.size) { v.style.objectFit = ''; continue; }
-    v.style.objectFit = (v.videoWidth > v.videoHeight) === (v.clientWidth > v.clientHeight) ? 'cover' : 'contain';
+    v.style.objectFit = !screens.has(v) && (v.videoWidth > v.videoHeight) === (v.clientWidth > v.clientHeight) ? 'cover' : 'contain';
   }
 }
 addEventListener('resize', fit);
@@ -371,7 +412,7 @@ function connect(roomId, password, turnConfig) {
       if (t) { t.link = pc.connectionState; render(); }
     });
     if (stream.getTracks().length) conn.addStream(stream, { target: peerId }).catch(e => console.warn('could not send video', e));
-    send({ mic: isOn('audio'), cam: isOn('video') }, peerId).catch(e => console.warn(e));
+    send({ mic: isOn('audio'), cam: isOn('video'), screen: isSharing() }, peerId).catch(e => console.warn(e));
     render();
   });
   conn.onPeerStream((remote, { peerId }) => {
@@ -383,7 +424,7 @@ function connect(roomId, password, turnConfig) {
   });
   stateAction.onMessage((s, { peerId }) => {
     const t = tiles.get(peerId);
-    if (t) { t.state = { mic: !!s?.mic, cam: !!s?.cam }; render(); }
+    if (t) { t.state = { mic: !!s?.mic, cam: !!s?.cam, screen: !!s?.screen }; render(); }
   });
   fullAction.onMessage(() => { if (conn === here && ![...tiles.values()].some(t => t.stream)) hangUp('That call is full.'); });
   conn.onPeerLeave(({ peerId }) => {
@@ -445,6 +486,7 @@ $('joinForm').onsubmit = e => {
   $('err').textContent = error || '';
   if (typed) location.hash = typed;
 };
+$('screen').hidden = !navigator.mediaDevices?.getDisplayMedia; // phones can't
 $('share').hidden = !navigator.share;
 $('copy').classList.toggle('primary', !navigator.share);
 $('share').onclick = () => navigator.share({ title: 'Video call', text: 'Join my video call', url: link() }).catch(e => { if (e.name !== 'AbortError') status('Sharing failed. Copy the link instead.'); });
@@ -456,6 +498,7 @@ addEventListener('keydown', e => {
   if ($('call').hidden || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (e.key === 'm') $('mic').click();
   if (e.key === 'v') $('cam').click();
+  if (e.key === 's' && !$('screen').hidden) $('screen').click();
 });
 addEventListener('hashchange', () => location.reload());
 
