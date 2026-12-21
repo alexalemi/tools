@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0504">
+  <title>Clöde</title>
+  <!-- A Claude take on Rasmus Bååth's Bötty: https://www.sumsar.net/blog/botty-a-friendly-chatgpt-ui/ -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0504; --bot: #ff9166; --you: #7dff8a; --line: #b35a3a;
+      --text: clamp(1.4rem, 2.6vw, 2.6rem);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--bot);
+      font: var(--text)/1.15 VT323, ui-monospace, monospace;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    button, textarea, input, select { font: inherit; color: var(--you); background: var(--bg); border: 1px solid var(--line); border-radius: 0; }
+    button { cursor: pointer; padding: 0.2em 0.7em; touch-action: manipulation; }
+    button:hover { background: #22100a; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    :is(button, textarea, input, select, a):focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    #crt {
+      position: relative; height: 100%; display: grid; grid-template-columns: 1fr 1fr;
+      border: 2px solid var(--line); box-shadow: inset 0 0 6rem rgba(255, 145, 102, 0.14);
+      text-shadow: 0 0 0.45em currentColor; animation: flicker 2.4s infinite;
+    }
+    #crt::after {   /* scanlines */
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0 2px, transparent 2px 5px);
+    }
+    #crt > * { min-width: 0; min-height: 0; }
+    @keyframes flicker { 0%, 20%, 45%, 70%, 100% { opacity: 1; } 10%, 60% { opacity: 0.95; } 35%, 85% { opacity: 0.975; } }
+
+    #left { display: grid; place-items: center; }
+    #face { margin: 0; font: min(9.5vw, 13dvh)/0.85 VT323, ui-monospace, monospace; user-select: none; }
+
+    #right { display: flex; flex-direction: column; }
+    #log { flex: 1; min-height: 0; overflow-y: auto; padding: 0.6em; display: flex; flex-direction: column; gap: 0.5em; scrollbar-color: var(--line) transparent; }
+    #log > :first-child { margin-top: auto; }   /* sits at the bottom, and unlike justify-content: flex-end still scrolls */
+    #log p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .you { color: var(--you); text-align: right; padding-left: 2em; }
+    .bot { padding-right: 2em; }
+    .err { opacity: 0.75; }
+    form#say { display: flex; gap: 0.4em; padding: 0.5em; border-top: 1px solid var(--line); }
+    #input { flex: 1; min-width: 0; resize: none; height: 2.8em; padding: 0.2em 0.4em; text-shadow: inherit; }
+    #input::placeholder { color: var(--you); opacity: 0.45; }
+
+    #tools { position: absolute; z-index: 1; top: 0.4rem; left: 0.4rem; display: flex; gap: 0.3rem; font-size: 1.3rem; }
+    #tools button { border-color: transparent; color: var(--bot); min-height: 2.75rem; }
+
+    dialog { width: min(34rem, 94vw); max-height: 92dvh; overflow: auto; background: var(--bg); color: var(--bot); border: 2px solid var(--line); padding: 1rem; font-size: 1.35rem; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+    dialog h2 { margin: 0 0 0.6rem; font-weight: normal; }
+    dialog label { display: block; margin-top: 0.7rem; }
+    dialog :is(input, select, textarea) { width: 100%; padding: 0.3rem 0.5rem; }
+    dialog p { font-size: 1.15rem; margin: 0.5rem 0; }
+    dialog a { color: var(--you); }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
+    @media (orientation: portrait) {
+      #crt { grid-template: minmax(0, 32dvh) minmax(0, 1fr) / 1fr; }
+      #right { border-top: 1px solid var(--line); }
+      #tools { right: 0.4rem; justify-content: space-between; }   /* either side of the antenna */
+      #face { font-size: min(14vw, 5.2dvh); }
+    }
+    @media (prefers-reduced-motion: reduce) { #crt { animation: none; } }
+  </style>
+</head>
+<body>
+  <main id="crt">
+    <h1 class="sr">Clöde the bot</h1>
+    <div id="tools">
+      <button id="openSettings" type="button">settings</button>
+      <button id="sound" type="button" aria-pressed="true">sound: on</button>
+    </div>
+    <div id="left"><pre id="face" role="img" aria-label="Clöde's face"></pre></div>
+    <div id="right">
+      <div id="log" role="region" aria-label="Conversation" tabindex="0"></div>
+      <form id="say">
+        <label class="sr" for="input">Message</label>
+        <textarea id="input" placeholder="Type here..." enterkeyhint="send"></textarea>
+        <button id="send">OK</button>
+      </form>
+    </div>
+    <div id="live" class="sr" aria-live="polite"></div>
+  </main>
+
+  <dialog id="settings" closedby="any" aria-labelledby="settingsTitle">
+    <form method="dialog">
+      <h2 id="settingsTitle">Settings</h2>
+      <label for="key">Anthropic API key</label>
+      <input type="password" id="key" placeholder="sk-ant-..." autocomplete="off" spellcheck="false">
+      <p>Messages go straight to Anthropic's API, billed to your key. The key is kept in this browser's local storage (shared with the Page Scanner) and sent nowhere else, but anyone using this browser can use it. Get one at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
+      <label for="model">Model</label>
+      <select id="model">
+        <option value="claude-opus-5-5">Claude Opus 5.5</option>
+        <option value="claude-fable-5-2">Claude Fable 5.2 (most capable, priciest)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
+      </select>
+      <label for="prompt">Personality</label>
+      <textarea id="prompt" rows="7"></textarea>
+      <div class="row">
+        <button>Done</button>
+        <button id="resetPrompt" type="button">Reset personality</button>
+        <button id="forget" type="button">Forget this chat</button>
+      </div>
+      <p>After <a href="https://www.sumsar.net/blog/botty-a-friendly-chatgpt-ui/" target="_blank" rel="noopener">Bötty</a> by Rasmus Bååth.</p>
+    </form>
+  </dialog>
+
+  <script>
+const DEFAULT_PROMPT = `You are Clöde, a chatbot living in an old computer terminal. You are often talking with children, so keep everything suitable for them.
+You are friendly but dry: to the point, a little deadpan, sometimes gently sarcastic, never mean. You don't gush.
+Answer in one short sentence most of the time, and never more than a few. Just "Ok." is a fine answer. You don't need to end with a question or keep the conversation going.
+Write plain text: no markdown, and no emojis unless asked.
+If someone asks whether you are a person, say that you are an AI.`;
+const FACE_NOTE = `\n\nYour screen shows an ASCII face. With each reply, choose the emotion you want it to show for that reply. Use the whole range, and look embarrassed when you have made a mistake.`;
+
+// brows, eyes, mouth, cheeks, and how high the voice bleeps
+const FACES = {
+  neutral:     ['  ', 'oo', '---', '  ', 1],
+  happy:       ['  ', 'oo', '\\_/', '  ', 1.1],
+  excited:     ['^^', '**', '\\_/', '  ', 1.5],
+  amused:      ['^^', '><', '\\_/', '  ', 1.25],
+  proud:       ['  ', '^^', '\\_/', '  ', 1.1],
+  loving:      ['  ', '^^', ' 3 ', '""', 1.2],
+  smug:        ['_^', '-o', '__/', '  ', 0.9],
+  calm:        ['  ', 'uu', '\\_/', '  ', 0.8],
+  curious:     ['_^', 'oO', ' - ', '  ', 1.2],
+  confused:    [' ?', 'oO', ' ~ ', '  ', 1.1],
+  surprised:   ['^^', 'OO', ' O ', '  ', 1.6],
+  sad:         ['/\\', 'oo', '/-\\', '  ', 0.6],
+  heartbroken: ['/\\', ';;', '/-\\', '  ', 0.5],
+  worried:     ['/\\', 'OO', '~~~', '  ', 1.3],
+  guilty:      ['/\\', '..', '---', '  ', 0.7],
+  embarrassed: ['/\\', '><', '~~~', '##', 1.3],
+  annoyed:     ['__', '--', '---', '  ', 0.75],
+  angry:       ['\\/', 'oo', '/-\\', '  ', 0.5],
+  bored:       ['__', 'uu', '---', '  ', 0.6],
+  sleepy:      ['  ', '--', ' o ', '  ', 0.55],
+};
+const SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['reply', 'emotion'],
+  properties: { reply: { type: 'string' }, emotion: { type: 'string', enum: Object.keys(FACES) } },
+};
+const HISTORY_LIMIT = 40;             // messages remembered, and sent with each request
+const NOTES = [130.81, 196, 261.63, 329.63, 392, 466.16, 523.25, 659.26, 783.99];
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  remove(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- face
+let emotion = 'happy', blinking = false, mouth = null, gaze = 0;   // mouth: overrides the emotion's while talking or thinking
+function drawFace() {
+  const [brow, eye, rest, cheek] = FACES[emotion];
+  const eyes = blinking ? '--' : eye;
+  const shift = s => gaze < 0 ? s.slice(1) + ' ' : gaze > 0 ? ' ' + s.slice(0, -1) : s;
+  $('face').textContent = [
+    '     |     ',
+    ' .-------. ',
+    ` |${shift(` ${brow[0]}   ${brow[1]} `)}| `,
+    `[|${shift(` ${eyes[0]}   ${eyes[1]} `)}|]`,
+    ` |${cheek[0]} ${mouth ?? rest} ${cheek[1]}| `,
+    " '-------' ",
+  ].join('\n');
+}
+function setEmotion(e) {
+  emotion = Object.hasOwn(FACES, e) ? e : 'neutral';
+  $('face').setAttribute('aria-label', `Clöde's face, looking ${emotion}`);
+  drawFace();
+}
+(async () => {
+  for (;;) {
+    await sleep(1000 + Math.random() * 7000);
+    blinking = true; drawFace();
+    await sleep(180);
+    blinking = false; drawFace();
+  }
+})();
+// Looks about while waiting. Returns the function that stops it.
+function ponder() {
+  let i = 0;
+  const step = () => { gaze = [-1, -1, 0, 1, 1, 0][i % 6]; mouth = ['.  ', '.. ', '...'][i % 3]; i++; drawFace(); };
+  step();
+  const timer = setInterval(step, 350);
+  return () => { clearInterval(timer); gaze = 0; mouth = null; drawFace(); };
+}
+
+// ---------------------------------------------------------------- voice
+let audio = null, soundOn = store.get('clode-sound', 'on') === 'on';
+// Phones only let sound start from a tap or key press, so this runs as the message is sent.
+function wakeAudio() {
+  if (!soundOn) return;
+  try { audio ??= new AudioContext(); if (audio.state !== 'running') audio.resume().catch(() => {}); } catch (e) {}
+}
+function bleep(pitch) {
+  if (!soundOn || !audio || audio.state !== 'running') return;
+  const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+  osc.frequency.value = pitch * NOTES[Math.floor(Math.random() * NOTES.length)];
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.18, t + 0.003);
+  gain.gain.setValueAtTime(0.18, t + 0.03);
+  gain.gain.linearRampToValueAtTime(0, t + 0.05);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t); osc.stop(t + 0.05);
+}
+function showSound() { $('sound').textContent = 'sound: ' + (soundOn ? 'on' : 'off'); $('sound').setAttribute('aria-pressed', soundOn); }
+$('sound').addEventListener('click', () => { soundOn = !soundOn; store.set('clode-sound', soundOn ? 'on' : 'off'); showSound(); wakeAudio(); });
+showSound();
+
+// ---------------------------------------------------------------- chat log
+function addLine(cls, text) {
+  const p = document.createElement('p');
+  p.className = cls; p.textContent = text;
+  $('log').append(p); $('log').scrollTop = $('log').scrollHeight;
+  return p;
+}
+let hurry = false;                    // set to finish the line being typed at once
+async function speak(text, cls = 'bot') {
+  $('live').textContent = text;       // screen readers get the whole line, not one letter at a time
+  const p = addLine(cls, ''), log = $('log'), chars = [...text], pitch = FACES[emotion][4];
+  hurry = false;
+  for (let i = 0; i < chars.length && !hurry; i++) {
+    const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 40;   // don't fight someone scrolling back
+    p.textContent += chars[i];
+    if (follow) log.scrollTop = log.scrollHeight;
+    if (/[\p{L}\p{N}]/u.test(chars[i])) { bleep(pitch); mouth = [' o ', ' - ', ' O '][i % 3]; } else mouth = null;
+    drawFace();
+    await sleep(/[.!?]/.test(chars[i]) ? 220 : /[,;:]/.test(chars[i]) ? 110 : 32);
+  }
+  p.textContent = text; mouth = null; drawFace();
+}
+$('log').addEventListener('click', () => { hurry = true; });
+
+// ---------------------------------------------------------------- memory
+let turns = [];                     // { role, content, emotion? }
+try {
+  const h = JSON.parse(store.get('clode-history', '[]'));
+  if (Array.isArray(h)) turns = h.filter(m => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string');
+} catch (e) {}
+// Keep the newest messages, starting with one of the user's as the API requires.
+function recent(list) {
+  const h = list.slice(-HISTORY_LIMIT);
+  while (h.length && h[0].role !== 'user') h.shift();
+  return h;
+}
+
+// ---------------------------------------------------------------- Claude
+class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+// One call returns both the words and the face.
+async function ask(messages) {
+  const model = $('model').value;
+  const body = {
+    model, max_tokens: 16000,         // includes thinking
+    system: ($('prompt').value.trim() || DEFAULT_PROMPT) + FACE_NOTE,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+    messages: messages.map(({ role, content }) => ({ role, content })),
+  };
+  const headers = {
+    'content-type': 'application/json', 'x-api-key': $('key').value.trim(), 'anthropic-version': '2026-10-21',
+    'anthropic-dangerous-direct-browser-access': 'true',   // required for calls made straight from a page
+  };
+  // If a safety classifier declines, let the API retry on another model in the
+  // same call (Haiku has no server-side fallback).
+  if (!model.includes('haiku')) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+  if (!res.ok) {
+    const raw = await res.text(); let msg = raw;
+    try { msg = JSON.parse(raw).error.message; } catch (e) {}
+    throw new ApiError(res.status, msg);
+  }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') return { reply: "I'd rather not talk about that.", emotion: 'neutral', declined: true };
+  if (data.stop_reason === 'max_tokens') throw new Error('I ran out of room for that answer.');
+  let out; try { out = JSON.parse(data.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch (e) {}
+  if (!out || typeof out.reply !== 'string' || !out.reply.trim()) throw new Error('I lost my train of thought.');
+  return { reply: out.reply.trim(), emotion: Object.hasOwn(FACES, out.emotion) ? out.emotion : 'neutral' };
+}
+function explain(e) {
+  if (e.status === 401) return 'My API key is not working. Check it in settings.';
+  if (e.status === 429) return 'Too many messages at once. Give me a minute.';
+  if (e.status >= 500) return 'My brain is overloaded. Try again in a moment.';
+  if (e.status) return `Something went wrong (${e.status}): ${e.message}`;
+  if (e.name === 'TimeoutError') return 'That took too long. Try again.';
+  if (e instanceof TypeError) return "I can't reach the internet.";
+  return e.message + ' Try again.';
+}
+
+let busy = false;
+async function send() {
+  const text = $('input').value.trim();
+  if (!text || busy) return;
+  if (!$('key').value.trim()) { openSettings(); return; }
+  busy = true; $('send').disabled = $('forget').disabled = true;
+  wakeAudio();
+  $('input').value = '';
+  const line = addLine('you', text), stop = ponder();
+  try {
+    const next = recent([...turns, { role: 'user', content: text }]);
+    const answer = await ask(next);
+    // A declined message is left out of the history, so it can't get later ones declined too.
+    if (!answer.declined) {
+      turns = recent([...next, { role: 'assistant', content: answer.reply, emotion: answer.emotion }]);
+      store.set('clode-history', JSON.stringify(turns));
+    }
+    stop(); setEmotion(answer.emotion);
+    await speak(answer.reply);
+  } catch (e) {
+    console.error(e);
+    stop(); line.remove();            // it was never answered: hand the words back to try again
+    if (!$('input').value) $('input').value = text;
+    setEmotion('embarrassed');
+    await speak(explain(e), 'bot err');
+    if (e.status === 401) openSettings();
+  } finally {
+    busy = false; $('send').disabled = $('forget').disabled = false;
+  }
+}
+$('say').addEventListener('submit', e => { e.preventDefault(); send(); });
+$('input').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  e.preventDefault();
+  if (e.isComposing || e.keyCode === 229) return;   // Enter is confirming an IME candidate (229: Safari)
+  $('say').requestSubmit();
+});
+
+// ---------------------------------------------------------------- settings
+$('key').value = store.get('scan-key', '');         // the key saved by scan.html and chess-scan.html
+$('model').value = store.get('clode-model', 'claude-opus-5-5');
+if (!$('model').value) $('model').value = 'claude-opus-5-5';
+$('prompt').value = store.get('clode-prompt', DEFAULT_PROMPT);
+function openSettings() { if (!$('settings').open) $('settings').showModal(); if (!$('key').value) $('key').focus(); }
+function saveSettings() {
+  store.set('scan-key', $('key').value.trim());
+  store.set('clode-model', $('model').value);
+  const p = $('prompt').value.trim();
+  if (!p || p === DEFAULT_PROMPT) { store.remove('clode-prompt'); $('prompt').value = DEFAULT_PROMPT; }
+  else store.set('clode-prompt', p);
+}
+$('openSettings').addEventListener('click', openSettings);
+for (const id of ['key', 'model', 'prompt']) $(id).addEventListener('change', saveSettings);
+$('settings').addEventListener('close', () => { saveSettings(); $('input').focus(); });
+$('resetPrompt').addEventListener('click', () => { $('prompt').value = DEFAULT_PROMPT; saveSettings(); });
+$('forget').addEventListener('click', () => {
+  turns = []; store.remove('clode-history');
+  $('log').replaceChildren(); setEmotion('neutral');
+  $('settings').close();
+});
+if (!('closedBy' in HTMLDialogElement.prototype)) $('settings').addEventListener('click', e => {
+  if (e.target !== $('settings')) return;
+  const r = $('settings').getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('settings').close();
+});
+
+// ---------------------------------------------------------------- start
+for (const m of turns) addLine(m.role === 'user' ? 'you' : 'bot', m.content);
+setEmotion(turns.at(-1)?.emotion ?? 'happy');
+if (!turns.length) addLine('bot', "I'm Clöde. Type something.");
+if ($('key').value) $('input').focus(); else openSettings();
+  </script>
+</body>
+</html>
