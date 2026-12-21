@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Command Line Helper</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { color-scheme: dark; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a; color: #f1f5f9; min-height: 100vh; padding: 1.5rem 1rem;
+    }
+    .container { max-width: 42rem; margin: 0 auto; }
+    h1 { font-size: 1.5rem; font-weight: bold; color: #22d3ee; margin-bottom: 0.25rem; }
+    h2 { font-size: 0.875rem; font-weight: 600; color: #22d3ee; margin: 1.5rem 0 0.5rem; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 1rem; line-height: 1.4; }
+    .hidden { display: none !important; }
+    button {
+      padding: 0.6rem 1rem; background: #0e7490; border: none; border-radius: 0.5rem;
+      color: #fff; font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer;
+    }
+    button:hover { background: #155e75; }
+    button.ghost { background: #334155; }
+    button.ghost:hover { background: #475569; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    select, input {
+      background: #1e293b; border: 1px solid #475569; border-radius: 0.5rem; color: #fff;
+      padding: 0.6rem 0.75rem; font: inherit; font-size: 1rem;
+    }
+    :focus-visible { outline: 2px solid #22d3ee; outline-offset: 2px; }
+
+    #ask label { display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.35rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    #query { flex: 1 1 16rem; min-width: 0; }
+    .system { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
+    #ask .system label { margin: 0; }
+    .system select { font-size: 0.875rem; padding: 0.35rem 0.5rem; }
+    #status { font-size: 0.875rem; color: #94a3b8; min-height: 1.4rem; margin: 0.75rem 0; line-height: 1.4; }
+    #status.error { color: #f87171; }
+
+    #result { background: #1e293b; border-radius: 0.5rem; padding: 1rem; }
+    #asked { color: #94a3b8; font-size: 0.875rem; margin-bottom: 0.6rem; overflow-wrap: anywhere; }
+    pre {
+      background: #020617; border-radius: 0.5rem; padding: 0.9rem 1rem; color: #6ee7b7;
+      font: 1rem/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .copy { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
+    .tip { font-size: 0.8rem; color: #94a3b8; }
+    #explanation { color: #cbd5e1; font-size: 0.95rem; line-height: 1.6; margin-top: 0.9rem; white-space: pre-wrap; }
+    #warning { border-left: 3px solid #fbbf24; color: #fde68a; padding-left: 0.75rem; font-size: 0.95rem; line-height: 1.5; margin-top: 0.9rem; }
+
+    #examples { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    #examples button { background: #1e293b; color: #cbd5e1; font-weight: 400; padding: 0.45rem 0.8rem; text-align: left; }
+    #examples button:hover { background: #334155; }
+
+    details { margin-top: 1.75rem; font-size: 0.875rem; color: #94a3b8; }
+    summary { cursor: pointer; }
+    .field { margin-top: 0.75rem; }
+    .field label { display: block; margin-bottom: 0.25rem; font-size: 0.8rem; }
+    .field input, .field select { width: 100%; font-size: 0.875rem; }
+    .note { margin-top: 0.75rem; line-height: 1.5; }
+    a { color: #22d3ee; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Command Line Helper</h1>
+    <p class="subtitle">Say what you want to do and get the command for it.</p>
+
+    <form id="ask">
+      <label for="query">What do you want to do?</label>
+      <div class="row">
+        <input type="text" id="query" placeholder="undo my last git commit but keep the changes" autocomplete="off" autocapitalize="off" autofocus>
+        <button type="submit" id="submit">Get command</button>
+      </div>
+      <div class="system">
+        <label for="system">for</label>
+        <select id="system">
+          <option value="linux">Linux</option>
+          <option value="macos">macOS</option>
+          <option value="powershell">Windows PowerShell</option>
+        </select>
+      </div>
+    </form>
+    <p id="status" role="status"></p>
+
+    <section id="result" class="hidden" aria-label="Answer">
+      <p id="asked"></p>
+      <pre id="commandBox"><code id="command"></code></pre>
+      <div class="copy" id="copyRow">
+        <button type="button" class="ghost" command="--copy" commandfor="command">Copy command</button>
+        <span class="tip" role="status"></span>
+      </div>
+      <p id="warning"></p>
+      <p id="explanation"></p>
+    </section>
+
+    <h2>Examples</h2>
+    <div id="examples">
+      <button type="button">find all .py files containing 'import'</button>
+      <button type="button">compress a folder to tar.gz</button>
+      <button type="button">show disk usage by folder</button>
+      <button type="button">kill the process on port 3000</button>
+      <button type="button">list all docker containers</button>
+      <button type="button">ssh tunnel to a remote port</button>
+    </div>
+
+    <details id="settings">
+      <summary>Claude API settings</summary>
+      <div class="field"><label for="key">Anthropic API key</label>
+        <input type="password" id="key" placeholder="sk-ant-..." autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="model">Model</label>
+        <select id="model">
+          <option value="claude-opus-5-5">Claude Opus 5.5</option>
+          <option value="claude-fable-5-2">Claude Fable 5.2 (most capable, priciest)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
+        </select></div>
+      <p class="note">Questions go straight to Anthropic's API, billed to your key. The key is the one the
+        <a href="scan.html">Page Scanner</a>, <a href="chess-scan.html">Scoresheet Review</a> and <a href="clode.html">Clöde</a> use;
+        it is kept in this browser's local storage and sent nowhere else. Get one at
+        <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
+    </details>
+  </main>
+
+  <script>
+const SYSTEMS = {
+  linux: 'Linux, with bash and the GNU tools',
+  macos: 'macOS, with zsh and the BSD tools that ship with it (not the GNU versions)',
+  powershell: 'Windows, with PowerShell',
+};
+const promptFor = system => `You turn a description of a task into a command to run in a terminal. The user is on ${SYSTEMS[system]}.
+
+command: exactly what to paste into the terminal, with no prompt character, comments or markdown. Prefer one command, and tools that are already installed. Where the user has to fill something in, use an obvious placeholder in capitals, such as FILE or PORT. Leave it empty only if no command can do the job.
+explanation: one to three plain sentences on what the command does, the flags that matter, and what to put in for any placeholder. No markdown.
+warning: one sentence if the command deletes, overwrites or discards something, or is otherwise hard to undo, saying what would be lost. Otherwise an empty string.`;
+const SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['command', 'explanation', 'warning'],
+  properties: { command: { type: 'string' }, explanation: { type: 'string' }, warning: { type: 'string' } },
+};
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+function setStatus(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
+
+// ---------------------------------------------------------------- Claude
+async function askClaude(query) {
+  const model = $('model').value;
+  const body = {
+    model, max_tokens: 16000,         // includes thinking
+    system: promptFor($('system').value),
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+    messages: [{ role: 'user', content: query }],
+  };
+  const headers = {
+    'content-type': 'application/json', 'x-api-key': $('key').value.trim(), 'anthropic-version': '2026-10-21',
+    'anthropic-dangerous-direct-browser-access': 'true',   // required for calls made straight from a page
+  };
+  // If a safety classifier declines, let the API retry on another model in the
+  // same call (Haiku has no server-side fallback).
+  if (!model.includes('haiku')) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+  if (!res.ok) {
+    const raw = await res.text(); let msg = raw;
+    try { msg = JSON.parse(raw).error.message; } catch (e) {}
+    throw Object.assign(new Error(msg), { status: res.status });
+  }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') throw new Error('Claude declined to answer that one.');
+  if (data.stop_reason === 'max_tokens') throw new Error('The answer was cut off at the length limit. Try a narrower question.');
+  try { return JSON.parse(data.content.filter(b => b.type === 'text').map(b => b.text).join('')); }
+  catch (e) { throw new Error('The answer could not be read. Try again.'); }
+}
+function explain(e) {
+  if (e.status === 401) return 'That API key was not accepted. Check it in the settings below.';
+  if (e.status === 429) return 'Rate limit reached. Wait a minute and try again.';
+  if (e.status) return `Claude API error ${e.status}: ${e.message}`;
+  if (e.name === 'TimeoutError') return 'No answer after two minutes. Try again.';
+  if (e instanceof TypeError) return 'Could not reach api.anthropic.com. Check your connection.';
+  return e.message;
+}
+
+let busy = false;
+function setBusy(on) {
+  busy = on; $('submit').disabled = on;
+  for (const b of $('examples').children) b.disabled = on;
+}
+function show(query, { command, explanation, warning }) {
+  $('asked').textContent = query;
+  $('command').textContent = command.trim();
+  $('explanation').textContent = explanation.trim();
+  $('warning').textContent = warning.trim();
+  for (const id of ['commandBox', 'copyRow']) $(id).classList.toggle('hidden', !command.trim());
+  $('warning').classList.toggle('hidden', !warning.trim());
+  $('result').classList.remove('hidden');
+}
+async function run() {
+  const query = $('query').value.trim();
+  if (!query || busy) return;
+  if (!$('key').value.trim()) {
+    $('settings').open = true; $('key').focus();
+    setStatus('Add your Anthropic API key first.', true); return;
+  }
+  setBusy(true); $('result').classList.add('hidden'); setStatus('Finding the command…');
+  try {
+    show(query, await askClaude(query));
+    setStatus('');
+  } catch (e) {
+    console.error(e);
+    setStatus(explain(e), true);
+    if (e.status === 401) $('settings').open = true;
+  } finally { setBusy(false); }
+}
+$('ask').addEventListener('submit', e => { e.preventDefault(); run(); });
+$('examples').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('query').value = b.textContent; run();
+});
+
+// ---------------------------------------------------------------- copy
+let tipTimer, lastTip = '';
+async function copy(button, target) {
+  let message = 'Copied';
+  try { await navigator.clipboard.writeText(target.textContent); } catch (e) { message = 'Copy failed. Select the command and copy it by hand.'; }
+  if (message === lastTip) message += '\u00A0';     // VoiceOver skips a message identical to the last one
+  lastTip = message;
+  const tip = button.nextElementSibling;
+  clearTimeout(tipTimer); tip.textContent = message;
+  tipTimer = setTimeout(() => { tip.textContent = ''; }, 2500);
+}
+// `command` events don't bubble, so listen in the capture phase.
+if ('CommandEvent' in window) document.addEventListener('command', e => { if (e.command === '--copy') copy(e.source, e.target); }, true);
+else document.addEventListener('click', e => {
+  const b = e.target.closest('button[command="--copy"]');
+  if (b) copy(b, $(b.getAttribute('commandfor')));
+});
+
+// ---------------------------------------------------------------- settings
+$('key').value = store.get('scan-key', '');         // the key shared with scan.html, chess-scan.html and clode.html
+$('model').value = store.get('cli-model', 'claude-opus-5-5');
+if (!$('model').value) $('model').value = 'claude-opus-5-5';
+const here = /Win/.test(navigator.userAgent) ? 'powershell' : /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'macos' : 'linux';
+$('system').value = store.get('cli-system', here);
+if (!$('system').value) $('system').value = here;
+$('key').addEventListener('change', () => store.set('scan-key', $('key').value.trim()));
+$('model').addEventListener('change', () => store.set('cli-model', $('model').value));
+$('system').addEventListener('change', () => store.set('cli-system', $('system').value));
+  </script>
+</body>
+</html>
