@@ -4,56 +4,60 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>QR Code Maker</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0f172a; color: #f1f5f9; min-height: 100vh; padding: 1.5rem;
+      font-family: var(--sans);
+      background: var(--page); color: var(--ink); min-height: 100vh; padding: 1.5rem;
     }
     .container { max-width: 42rem; margin: 0 auto; }
-    h1 { font-size: 1.5rem; font-weight: bold; color: #22d3ee; margin-bottom: 0.25rem; }
-    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 1rem; }
-    label { display: block; font-size: 0.875rem; font-weight: 500; color: #cbd5e1; margin-bottom: 0.35rem; }
+    h1 { font-size: 1.75rem; font-weight: bold; color: var(--ink); margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; margin-bottom: 1rem; }
+    label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--ink); margin-bottom: 0.35rem; }
     textarea, input[type=text], input[type=password], select, input[type=number] {
-      width: 100%; padding: 0.6rem 0.75rem; background: #1e293b; border: 1px solid #334155;
-      border-radius: 0.5rem; color: #fff; font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+      width: 100%; padding: 0.6rem 0.75rem; background: var(--source); border: 1px solid var(--line);
+      border-radius: 0.5rem; color: var(--ink); font-family: var(--mono);
       font-size: 0.875rem; outline: none; resize: vertical;
     }
-    textarea:focus, input:focus, select:focus { border-color: #22d3ee; box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.2); }
+    textarea:focus, input:focus, select:focus { border-color: var(--blue); box-shadow: 0 0 0 2px var(--wash); }
     .tabs { display: flex; gap: 0.25rem; margin-bottom: 0.75rem; }
     .tabs button {
-      background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 0.4rem 0.9rem;
+      background: var(--source); border: 1px solid var(--line); color: var(--muted); padding: 0.4rem 0.9rem;
       border-radius: 0.5rem; font-size: 0.875rem; cursor: pointer;
     }
-    .tabs button.active { background: #0891b2; border-color: #0891b2; color: #fff; }
+    .tabs button.active { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
     .field { margin-bottom: 0.75rem; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
     .options {
-      margin: 1rem 0; padding: 0.75rem; background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem;
+      margin: 1rem 0; padding: 0.75rem; background: var(--source); border: 1px solid var(--line); border-radius: 0.5rem;
       display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; align-items: end;
     }
-    .options label { color: #94a3b8; }
+    .options label { color: var(--muted); }
     .options select, .options input { padding: 0.35rem 0.5rem; }
-    input[type=color] { width: 100%; height: 2.1rem; padding: 0; border: 1px solid #334155; border-radius: 0.5rem; background: #1e293b; cursor: pointer; }
+    input[type=color] { width: 100%; height: 2.1rem; padding: 0; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--source); cursor: pointer; }
     .output { text-align: center; margin-top: 1rem; }
     canvas { max-width: 100%; height: auto; border-radius: 0.5rem; background: #fff; }
-    .info { font-size: 0.75rem; color: #64748b; margin-top: 0.5rem; font-family: monospace; min-height: 1rem; }
-    .info.error { color: #f87171; }
+    .info { font-size: 0.75rem; color: var(--muted); margin-top: 0.5rem; font-family: var(--mono); min-height: 1rem; }
+    .info.error { color: var(--bad); }
     .actions { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.75rem; }
     .actions button, .actions a {
-      padding: 0.5rem 1rem; background: #0891b2; border: none; border-radius: 0.5rem; color: #fff;
+      padding: 0.5rem 1rem; background: var(--blue); border: none; border-radius: 0.5rem; color: var(--on-blue);
       font-size: 0.875rem; font-weight: 500; cursor: pointer; text-decoration: none;
     }
-    .actions button:hover, .actions a:hover { background: #06b6d4; }
+    .actions button:hover, .actions a:hover { background: var(--deep); }
     .hidden { display: none; }
     .reference {
-      margin-top: 1.5rem; padding: 0.75rem; background: #1e293b; border: 1px solid #334155;
+      margin-top: 1.5rem; padding: 0.75rem; background: var(--source); border: 1px solid var(--line);
       border-radius: 0.5rem; font-size: 0.75rem;
     }
-    .reference h2 { font-size: 0.875rem; font-weight: 600; color: #22d3ee; margin-bottom: 0.5rem; }
-    .reference p { color: #94a3b8; line-height: 1.5; margin-bottom: 0.5rem; }
-    .footer { margin-top: 1rem; font-size: 0.75rem; color: #64748b; text-align: center; }
-    .footer a { color: #0891b2; text-decoration: none; }
+    .reference h2 { font-size: 0.875rem; font-weight: 600; color: var(--blue); margin-bottom: 0.5rem; }
+    .reference p { color: var(--muted); line-height: 1.5; margin-bottom: 0.5rem; }
+    .footer { margin-top: 1rem; font-size: 0.75rem; color: var(--muted); text-align: center; }
+    .footer a { color: var(--blue); text-decoration: none; }
   </style>
 </head>
 <body>

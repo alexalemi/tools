@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Deep Focus Timer</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     html {
       max-width: 70ch;
@@ -30,12 +34,12 @@
 
     .clock-face {
       fill: none;
-      stroke: #333;
+      stroke: var(--ink);
       stroke-width: 2;
     }
 
     .tick {
-      stroke: #333;
+      stroke: var(--ink);
       stroke-width: 1;
     }
 
@@ -44,7 +48,7 @@
     }
 
     .hand {
-      stroke: #333;
+      stroke: var(--ink);
       stroke-linecap: round;
     }
 
@@ -58,15 +62,16 @@
 
     .hand-second {
       stroke-width: 1;
-      stroke: #666;
+      stroke: var(--steel);
     }
 
     .center-dot {
-      fill: #333;
+      fill: var(--ink);
     }
 
     .timer-arc {
-      fill: rgba(200, 60, 60, 0.35);
+      fill: var(--steel);
+      fill-opacity: 0.45;
       stroke: none;
     }
 
@@ -92,7 +97,7 @@
     input[type="time"] {
       font-size: 1em;
       padding: 0.3em 0.5em;
-      border: 1px solid #333;
+      border: 1px solid var(--line);
       width: 5em;
     }
 
@@ -124,12 +129,12 @@
       font-size: 1em;
       padding: 0.4em 1em;
       cursor: pointer;
-      border: 1px solid #333;
-      background: white;
+      border: 1px solid var(--line);
+      background: var(--source);
     }
 
     button:hover {
-      background: #f0f0f0;
+      background: var(--wash);
     }
 
     button:disabled {
@@ -139,7 +144,7 @@
 
     .status {
       margin-top: 1em;
-      font-family: monospace;
+      font-family: var(--mono);
       font-size: 1.1em;
     }
 
@@ -150,7 +155,7 @@
 </head>
 <body>
   <h1>Deep Focus Timer</h1>
-  <p>Set a duration or target time. The red area shows your remaining focus time.</p>
+  <p>Set a duration or target time. The shaded area shows your remaining focus time.</p>
 
   <div class="clock-container">
     <svg id="clock" viewBox="0 0 200 200">

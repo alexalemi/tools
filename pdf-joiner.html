@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PDF Joiner</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     html {
       max-width: 70ch;
@@ -11,27 +15,27 @@
       margin: auto;
       line-height: 1.6;
       font-size: 1.15em;
-      font-family: system-ui, sans-serif;
-      color: #222;
+      font-family: var(--sans);
+      color: var(--ink);
     }
     h1 { margin-bottom: 0.25em; }
-    p.lede { color: #555; margin-top: 0; }
+    p.lede { color: var(--muted); margin-top: 0; }
 
     #drop {
       display: block;
-      border: 2px dashed #bbb;
+      border: 2px dashed var(--steel);
       border-radius: 12px;
       padding: 2.5em 1em;
       text-align: center;
-      color: #666;
+      color: var(--muted);
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
       margin: 1.5em 0;
     }
     #drop.over {
-      border-color: #0066cc;
-      background: #eef5ff;
-      color: #0066cc;
+      border-color: var(--blue);
+      background: var(--wash);
+      color: var(--blue);
     }
     #drop input { display: none; }
 
@@ -45,14 +49,14 @@
       align-items: center;
       gap: 0.6em;
       padding: 0.55em 0.7em;
-      border: 1px solid #ddd;
+      border: 1px solid var(--line);
       border-radius: 8px;
       margin-bottom: 0.4em;
-      background: #fff;
+      background: var(--page);
       cursor: grab;
     }
     ul#files li.dragging { opacity: 0.4; }
-    ul#files li.drop-target { border-color: #0066cc; background: #eef5ff; }
+    ul#files li.drop-target { border-color: var(--blue); background: var(--wash); }
     ul#files li .name {
       flex: 1;
       overflow: hidden;
@@ -60,7 +64,7 @@
       white-space: nowrap;
     }
     ul#files li .size {
-      color: #888;
+      color: var(--muted);
       font-size: 0.9em;
       font-variant-numeric: tabular-nums;
     }
@@ -69,11 +73,11 @@
       background: transparent;
       cursor: pointer;
       font-size: 1em;
-      color: #888;
+      color: var(--muted);
       padding: 0.2em 0.4em;
     }
-    ul#files li button:hover { color: #c00; }
-    .handle { color: #aaa; user-select: none; }
+    ul#files li button:hover { color: var(--bad); }
+    .handle { color: var(--muted); user-select: none; }
 
     .actions {
       display: flex;
@@ -83,8 +87,8 @@
       margin-top: 1em;
     }
     button.primary {
-      background: #0066cc;
-      color: white;
+      background: var(--blue);
+      color: var(--on-blue);
       border: none;
       padding: 0.7em 1.4em;
       border-radius: 8px;
@@ -92,13 +96,13 @@
       cursor: pointer;
     }
     button.primary:disabled {
-      background: #aac6e8;
+      background: var(--line);
       cursor: not-allowed;
     }
     button.ghost {
       background: transparent;
-      color: #555;
-      border: 1px solid #ccc;
+      color: var(--muted);
+      border: 1px solid var(--line);
       padding: 0.6em 1em;
       border-radius: 8px;
       cursor: pointer;
@@ -107,16 +111,16 @@
     #status {
       margin-top: 1em;
       min-height: 1.4em;
-      color: #555;
+      color: var(--muted);
     }
-    #status.error { color: #c00; }
+    #status.error { color: var(--bad); }
 
     .privacy {
       margin-top: 2.5em;
       padding-top: 1em;
-      border-top: 1px solid #eee;
+      border-top: 1px solid var(--line);
       font-size: 0.9em;
-      color: #777;
+      color: var(--muted);
     }
   </style>
 </head>

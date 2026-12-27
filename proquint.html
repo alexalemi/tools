@@ -4,94 +4,98 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Proquint Translator</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0f172a;
-      color: #f1f5f9;
+      font-family: var(--sans);
+      background: var(--page);
+      color: var(--ink);
       min-height: 100vh;
       padding: 1.5rem;
     }
     .container { max-width: 42rem; margin: 0 auto; }
-    h1 { font-size: 1.5rem; font-weight: bold; color: #22d3ee; margin-bottom: 0.25rem; }
-    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 1rem; }
-    label { display: block; font-size: 0.875rem; font-weight: 500; color: #cbd5e1; margin-bottom: 0.5rem; }
+    h1 { font-size: 1.75rem; font-weight: bold; color: var(--ink); margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; margin-bottom: 1rem; }
+    label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--ink); margin-bottom: 0.5rem; }
     textarea {
       width: 100%;
       padding: 0.75rem 1rem;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--source);
+      border: 1px solid var(--line);
       border-radius: 0.5rem;
-      color: #fff;
-      font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+      color: var(--ink);
+      font-family: var(--mono);
       font-size: 0.875rem;
       resize: vertical;
       outline: none;
     }
-    textarea:focus { border-color: #22d3ee; box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.2); }
+    textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 2px var(--wash); }
     .status { font-size: 0.875rem; margin-top: 0.5rem; min-height: 1.25rem; }
-    .status.detected { color: #22d3ee; }
-    .status.error { color: #f87171; }
-    .status.hint { color: #64748b; }
+    .status.detected { color: var(--blue); }
+    .status.error { color: var(--bad); }
+    .status.hint { color: var(--muted); }
     .generator {
       margin: 1rem 0;
       padding: 0.75rem;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--source);
+      border: 1px solid var(--line);
       border-radius: 0.5rem;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 0.75rem;
     }
-    .generator span { font-size: 0.875rem; color: #94a3b8; }
+    .generator span { font-size: 0.875rem; color: var(--muted); }
     select {
-      background: #334155;
-      border: 1px solid #475569;
+      background: var(--chrome);
+      border: 1px solid var(--line);
       border-radius: 0.25rem;
       padding: 0.25rem 0.5rem;
-      color: #fff;
+      color: var(--ink);
       font-size: 0.875rem;
     }
     button {
       padding: 0.25rem 0.75rem;
-      background: #0891b2;
+      background: var(--blue);
       border: none;
       border-radius: 0.25rem;
-      color: #fff;
+      color: var(--on-blue);
       font-size: 0.875rem;
       font-weight: 500;
       cursor: pointer;
       transition: background 0.15s;
     }
-    button:hover { background: #06b6d4; }
+    button:hover { background: var(--deep); }
     .results { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
     .result-row {
       padding: 0.75rem;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--source);
+      border: 1px solid var(--line);
       border-radius: 0.5rem;
     }
-    .result-row.highlight { background: rgba(51, 65, 85, 0.5); border-color: #0891b2; }
+    .result-row.highlight { background: var(--wash); border-color: var(--blue); }
     .result-header { display: flex; justify-content: space-between; align-items: center; }
-    .result-label { font-size: 0.875rem; color: #94a3b8; }
+    .result-label { font-size: 0.875rem; color: var(--muted); }
     .copy-btn {
       font-size: 0.75rem;
-      color: #64748b;
+      color: var(--muted);
       background: transparent;
       padding: 0.25rem 0.5rem;
       border-radius: 0.25rem;
     }
-    .copy-btn:hover { color: #22d3ee; background: #334155; }
+    .copy-btn:hover { color: var(--blue); background: var(--chrome); }
     .result-value {
-      font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+      font-family: var(--mono);
       font-size: 0.875rem;
       margin-top: 0.25rem;
       word-break: break-all;
-      color: #fff;
+      color: var(--ink);
     }
-    .result-extra { font-size: 0.75rem; color: #64748b; margin-top: 0.25rem; font-style: italic; }
+    .result-extra { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; font-style: italic; }
     .color-swatch {
       display: inline-block;
       width: 1rem;
@@ -103,18 +107,18 @@
     .reference {
       margin-top: 1.5rem;
       padding: 0.75rem;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--source);
+      border: 1px solid var(--line);
       border-radius: 0.5rem;
       font-size: 0.75rem;
     }
-    .reference h2 { font-size: 0.875rem; font-weight: 600; color: #22d3ee; margin-bottom: 0.5rem; }
+    .reference h2 { font-size: 0.875rem; font-weight: 600; color: var(--blue); margin-bottom: 0.5rem; }
     .ref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-    .ref-label { color: #94a3b8; }
-    .ref-value { font-family: monospace; color: #cbd5e1; margin-left: 0.25rem; }
-    .ref-note { margin-top: 0.5rem; color: #64748b; font-family: monospace; }
-    .footer { margin-top: 1rem; font-size: 0.75rem; color: #64748b; text-align: center; }
-    .footer a { color: #0891b2; text-decoration: none; }
+    .ref-label { color: var(--muted); }
+    .ref-value { font-family: var(--mono); color: var(--ink); margin-left: 0.25rem; }
+    .ref-note { margin-top: 0.5rem; color: var(--muted); font-family: var(--mono); }
+    .footer { margin-top: 1rem; font-size: 0.75rem; color: var(--muted); text-align: center; }
+    .footer a { color: var(--blue); text-decoration: none; }
     .footer a:hover { text-decoration: underline; }
   </style>
 </head>

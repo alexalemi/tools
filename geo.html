@@ -1,6 +1,20 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geolocation</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
+  <style>
+    html { max-width: 70ch; padding: 3em 1em; margin: auto; line-height: 1.6; font-size: 1.15em; }
+    button { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+  </style>
+</head>
 <body>
+  <h1>Geolocation</h1>
 
   <p>Click the button to get your coordinates.</p>
   <button onclick="getLocation()">Do it</button>

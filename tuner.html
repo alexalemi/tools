@@ -4,73 +4,77 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chromatic Tuner</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0f172a; color: #f1f5f9; min-height: 100vh; padding: 1.5rem;
+      font-family: var(--sans);
+      background: var(--page); color: var(--ink); min-height: 100vh; padding: 1.5rem;
     }
     .container { max-width: 42rem; margin: 0 auto; }
-    h1 { font-size: 1.5rem; font-weight: bold; color: #22d3ee; margin-bottom: 0.25rem; }
-    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 1rem; }
+    h1 { font-size: 1.75rem; font-weight: bold; color: var(--ink); margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; margin-bottom: 1rem; }
     button {
-      padding: 0.5rem 1rem; background: #0891b2; border: none; border-radius: 0.5rem; color: #fff;
+      padding: 0.5rem 1rem; background: var(--blue); border: none; border-radius: 0.5rem; color: var(--on-blue);
       font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background 0.15s;
     }
-    button:hover { background: #06b6d4; }
-    button.stop { background: #334155; }
-    button.stop:hover { background: #475569; }
+    button:hover { background: var(--deep); }
+    button.stop { background: var(--chrome); color: var(--ink); }
+    button.stop:hover { background: var(--line); }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
-    .bar label { font-size: 0.875rem; color: #94a3b8; display: flex; align-items: center; gap: 0.5rem; }
+    .bar label { font-size: 0.875rem; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
     input[type=number], select {
-      background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; color: #fff; padding: 0.35rem 0.5rem;
-      font-size: 0.875rem; font-family: monospace; outline: none;
+      background: var(--source); border: 1px solid var(--line); border-radius: 0.5rem; color: var(--ink); padding: 0.35rem 0.5rem;
+      font-size: 0.875rem; font-family: var(--mono); outline: none;
     }
-    input:focus, select:focus { border-color: #22d3ee; }
-    .status { font-size: 0.875rem; color: #64748b; min-height: 1.25rem; margin-left: auto; }
-    .status.error { color: #f87171; }
+    input:focus, select:focus { border-color: var(--blue); }
+    .status { font-size: 0.875rem; color: var(--muted); min-height: 1.25rem; margin-left: auto; }
+    .status.error { color: var(--bad); }
 
     .display {
-      background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1.5rem 1rem;
+      background: var(--source); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.5rem 1rem;
       text-align: center; transition: border-color 0.2s;
     }
-    .display.intune { border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25); }
-    .note { font-size: 6rem; font-weight: bold; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
-    .note sup { font-size: 2.5rem; color: #22d3ee; vertical-align: top; margin-left: 0.1em; }
-    .note sub { font-size: 2rem; color: #94a3b8; }
-    .note.idle { color: #334155; }
-    .freq { margin-top: 0.5rem; font-family: monospace; color: #94a3b8; font-size: 1rem; min-height: 1.25rem; }
-    .cents { font-family: monospace; font-size: 1.25rem; margin-top: 0.25rem; min-height: 1.5rem; }
-    .cents.flat { color: #fbbf24; } .cents.sharp { color: #fbbf24; } .cents.ok { color: #4ade80; }
+    .display.intune { border-color: var(--on); box-shadow: 0 0 0 2px color-mix(in srgb, var(--on) 25%, transparent); }
+    .note { font-size: 6rem; font-weight: bold; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .note sup { font-size: 2.5rem; color: var(--blue); vertical-align: top; margin-left: 0.1em; }
+    .note sub { font-size: 2rem; color: var(--muted); }
+    .note.idle { color: var(--line); }
+    .freq { margin-top: 0.5rem; font-family: var(--mono); color: var(--muted); font-size: 1rem; min-height: 1.25rem; }
+    .cents { font-family: var(--mono); font-size: 1.25rem; margin-top: 0.25rem; min-height: 1.5rem; }
+    .cents.flat { color: var(--warn); } .cents.sharp { color: var(--warn); } .cents.ok { color: var(--on); }
 
     .meter { position: relative; height: 4.5rem; margin: 1.25rem 0.5rem 0; }
-    .meter .scale { position: absolute; left: 0; right: 0; top: 1.5rem; height: 0.5rem; background: #0f172a; border-radius: 0.25rem; }
-    .meter .green { position: absolute; left: 45%; width: 10%; top: 1.5rem; height: 0.5rem; background: rgba(34, 197, 94, 0.5); }
-    .meter .tick { position: absolute; top: 2.25rem; width: 1px; height: 0.5rem; background: #475569; }
-    .meter .tick.major { height: 0.875rem; background: #64748b; }
-    .meter .lbl { position: absolute; top: 3.25rem; font-size: 0.7rem; color: #64748b; transform: translateX(-50%); font-family: monospace; }
+    .meter .scale { position: absolute; left: 0; right: 0; top: 1.5rem; height: 0.5rem; background: var(--page); border-radius: 0.25rem; }
+    .meter .green { position: absolute; left: 45%; width: 10%; top: 1.5rem; height: 0.5rem; background: color-mix(in srgb, var(--on) 50%, transparent); }
+    .meter .tick { position: absolute; top: 2.25rem; width: 1px; height: 0.5rem; background: var(--line); }
+    .meter .tick.major { height: 0.875rem; background: var(--muted); }
+    .meter .lbl { position: absolute; top: 3.25rem; font-size: 0.7rem; color: var(--muted); transform: translateX(-50%); font-family: var(--mono); }
     .meter .needle {
-      position: absolute; top: 0.5rem; width: 3px; height: 2.5rem; background: #22d3ee; border-radius: 2px;
+      position: absolute; top: 0.5rem; width: 3px; height: 2.5rem; background: var(--blue); border-radius: 2px;
       transform: translateX(-50%); transition: left 0.15s ease-out, background 0.2s; left: 50%;
-      box-shadow: 0 0 6px rgba(34, 211, 238, 0.6);
+      box-shadow: 0 0 6px var(--wash);
     }
-    .meter .needle.ok { background: #4ade80; box-shadow: 0 0 8px rgba(74, 222, 128, 0.7); }
+    .meter .needle.ok { background: var(--on); box-shadow: 0 0 8px color-mix(in srgb, var(--on) 70%, transparent); }
     .meter .needle.idle { opacity: 0.25; }
 
     .strings { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
     .string {
-      padding: 0.4rem 0.75rem; background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem;
-      font-family: monospace; font-size: 0.875rem; color: #94a3b8; cursor: pointer;
+      padding: 0.4rem 0.75rem; background: var(--source); border: 1px solid var(--line); border-radius: 0.5rem;
+      font-family: var(--mono); font-size: 0.875rem; color: var(--muted); cursor: pointer;
     }
-    .string:hover { border-color: #22d3ee; color: #fff; }
-    .string.active { border-color: #22d3ee; color: #22d3ee; }
-    .string small { color: #64748b; margin-left: 0.35rem; }
+    .string:hover { border-color: var(--blue); color: var(--ink); }
+    .string.active { border-color: var(--blue); color: var(--blue); }
+    .string small { color: var(--muted); margin-left: 0.35rem; }
     .reference {
-      margin-top: 1.5rem; padding: 0.75rem; background: #1e293b; border: 1px solid #334155;
+      margin-top: 1.5rem; padding: 0.75rem; background: var(--source); border: 1px solid var(--line);
       border-radius: 0.5rem; font-size: 0.75rem;
     }
-    .reference h2 { font-size: 0.875rem; font-weight: 600; color: #22d3ee; margin-bottom: 0.5rem; }
-    .reference p { color: #94a3b8; line-height: 1.5; margin-bottom: 0.5rem; }
+    .reference h2 { font-size: 0.875rem; font-weight: 600; color: var(--blue); margin-bottom: 0.5rem; }
+    .reference p { color: var(--muted); line-height: 1.5; margin-bottom: 0.5rem; }
   </style>
 </head>
 <body>

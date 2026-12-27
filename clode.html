@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0a0504">
+  <meta name="theme-color" content="#0c0e15">
   <title>Clöde</title>
   <!-- A Claude take on Rasmus Bååth's Bötty: https://www.sumsar.net/blog/botty-a-friendly-chatgpt-ui/ -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +13,7 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0a0504; --bot: #ff9166; --you: #7dff8a; --line: #b35a3a;
+      --bg: #0c0e15; --bot: #7cc4f0; --you: #e3e4f0; --line: #3685b5;
       --text: clamp(1.4rem, 2.6vw, 2.6rem);
     }
     * { box-sizing: border-box; }
@@ -24,14 +24,14 @@
     }
     button, textarea, input, select { font: inherit; color: var(--you); background: var(--bg); border: 1px solid var(--line); border-radius: 0; }
     button { cursor: pointer; padding: 0.2em 0.7em; touch-action: manipulation; }
-    button:hover { background: #22100a; }
+    button:hover { background: #1d2a3a; }
     button:disabled { opacity: 0.45; cursor: default; }
     :is(button, textarea, input, select, a):focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
     #crt {
       position: relative; height: 100%; display: grid; grid-template-columns: 1fr 1fr;
-      border: 2px solid var(--line); box-shadow: inset 0 0 6rem rgba(255, 145, 102, 0.14);
+      border: 2px solid var(--line); box-shadow: inset 0 0 6rem rgba(124, 196, 240, 0.12);
       text-shadow: 0 0 0.45em currentColor; animation: flicker 2.4s infinite;
     }
     #crt::after {   /* scanlines */

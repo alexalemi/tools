@@ -3,20 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#1d1b18">
   <title>Voice Notes</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #1d1b18; --panel: #29261f; --fg: #ece4d4; --dim: #a39a88; --accent: #e0a84a;
-      --line: #4a443a; --bad: #e86a5c;
-    }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body {
-      margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
-      font-family: system-ui, sans-serif; line-height: 1.45; overflow-wrap: break-word;
+      margin: 0; min-height: 100dvh; background: var(--page); color: var(--ink);
+      font-family: var(--sans); line-height: 1.45; overflow-wrap: break-word;
       -webkit-tap-highlight-color: transparent;
     }
     main {
@@ -24,35 +21,35 @@
       padding: max(2rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
     }
     h1 { font-size: 1.6rem; margin: 0 0 1rem; }
-    button, textarea { font: inherit; color: var(--fg); }
+    button, textarea { font: inherit; color: var(--ink); }
     button {
-      min-height: 2.75rem; background: var(--panel); border: 1px solid var(--line); border-radius: 0.5rem;
+      min-height: 2.75rem; background: var(--source); border: 1px solid var(--line); border-radius: 0.5rem;
       padding: 0.5rem 1rem; cursor: pointer; touch-action: manipulation;
     }
-    button:hover { border-color: var(--accent); }
+    button:hover { border-color: var(--blue); }
     button:disabled { opacity: 0.6; cursor: default; }
-    :is(button, input, textarea, a):focus-visible { outline: 0.2rem solid #6ea8fe; outline-offset: 0.15rem; }
-    .muted { color: var(--dim); font-size: 0.9rem; }
+    :is(button, input, textarea, a):focus-visible { outline: 0.2rem solid var(--blue); outline-offset: 0.15rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
 
     #recorder { display: grid; justify-items: center; gap: 0.8rem; margin-bottom: 1.5rem; }
-    #levels { width: 100%; height: 5rem; background: #15130f; border: 1px solid var(--line); border-radius: 0.6rem; }
+    #levels { width: 100%; height: 5rem; background: var(--page); border: 1px solid var(--line); border-radius: 0.6rem; }
     #time { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
     #record { width: 4.5rem; height: 4.5rem; padding: 0; border-radius: 50%; display: grid; place-items: center; border-width: 2px; }
     #record::before { content: ''; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--bad); transition: 0.15s; }
     #record.on::before { width: 1.6rem; height: 1.6rem; border-radius: 0.3rem; }
     label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
-    input[type=checkbox] { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+    input[type=checkbox] { width: 1.2rem; height: 1.2rem; accent-color: var(--blue); }
     #status { min-height: 1.45em; text-align: center; }
     #status.err { color: var(--bad); }
 
     #notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-    #notes li { background: var(--panel); border: 1px solid var(--line); border-radius: 0.8rem; padding: 1rem; display: grid; gap: 0.7rem; }
+    #notes li { background: var(--source); border: 1px solid var(--line); border-radius: 0.8rem; padding: 1rem; display: grid; gap: 0.7rem; }
     #notes audio { width: 100%; }
     #notes textarea {
-      width: 100%; min-height: 4.5rem; field-sizing: content; resize: vertical; background: #15130f;
+      width: 100%; min-height: 4.5rem; field-sizing: content; resize: vertical; background: var(--page);
       border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.6rem 0.7rem;
     }
-    #notes button { background: var(--bg); }
+    #notes button { background: var(--page); }
     .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
     .delete { margin-left: auto; }
     .delete.sure { border-color: var(--bad); color: var(--bad); }
@@ -251,7 +248,7 @@ function drawLevels(levels) {
   const c = $('levels'), g = c.getContext('2d'), w = c.clientWidth, h = c.clientHeight;
   c.width = w * devicePixelRatio; c.height = h * devicePixelRatio;
   g.scale(devicePixelRatio, devicePixelRatio);
-  g.fillStyle = '#e0a84a';
+  g.fillStyle = getComputedStyle(c).getPropertyValue('--steel');
   levels.slice(-Math.ceil(w / BAR)).reverse().forEach((level, i) => {
     const db = 20 * Math.log10(level + 1e-6);
     const size = Math.max(2, Math.min(1, (db + 60) / 60) * (h - 12)); // -60 dB is silent

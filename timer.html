@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Exercise Timer</title>
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="theme.css">
     <style>
         * {
             margin: 0;
@@ -12,25 +16,25 @@
         }
 
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: var(--sans);
+            background: var(--page);
             min-height: 100vh;
             padding: 20px;
-            color: #333;
+            color: var(--ink);
         }
 
         .container {
             max-width: 600px;
             margin: 0 auto;
-            background: white;
-            border-radius: 20px;
+            background: var(--page);
+            border-radius: 0.6rem;
             padding: 30px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            border: 1px solid var(--line);
         }
 
         h1 {
             text-align: center;
-            color: #667eea;
+            color: var(--ink);
             margin-bottom: 30px;
             font-size: 2em;
         }
@@ -38,7 +42,7 @@
         .routine-manager {
             margin-bottom: 30px;
             padding: 20px;
-            background: #f8f9fa;
+            background: var(--source);
             border-radius: 10px;
         }
 
@@ -53,15 +57,15 @@
             flex: 1;
             min-width: 150px;
             padding: 10px;
-            border: 2px solid #ddd;
+            border: 2px solid var(--line);
             border-radius: 8px;
             font-size: 16px;
         }
 
         .routine-controls button {
             padding: 10px 20px;
-            background: #667eea;
-            color: white;
+            background: var(--blue);
+            color: var(--on-blue);
             border: none;
             border-radius: 8px;
             font-size: 16px;
@@ -71,7 +75,7 @@
         }
 
         .routine-controls button:hover {
-            background: #5568d3;
+            background: var(--deep);
         }
 
         .saved-routines {
@@ -83,8 +87,8 @@
 
         .routine-chip {
             padding: 8px 15px;
-            background: white;
-            border: 2px solid #667eea;
+            background: var(--page);
+            border: 2px solid var(--blue);
             border-radius: 20px;
             cursor: pointer;
             font-size: 14px;
@@ -95,18 +99,18 @@
         }
 
         .routine-chip:hover {
-            background: #667eea;
-            color: white;
+            background: var(--blue);
+            color: var(--on-blue);
         }
 
         .routine-chip .delete {
-            color: #dc3545;
+            color: var(--bad);
             font-weight: bold;
             margin-left: 5px;
         }
 
         .routine-chip:hover .delete {
-            color: white;
+            color: var(--on-blue);
         }
 
         .intervals-section {
@@ -124,7 +128,7 @@
         .add-interval input {
             width: 80px;
             padding: 10px;
-            border: 2px solid #ddd;
+            border: 2px solid var(--line);
             border-radius: 8px;
             font-size: 16px;
             text-align: center;
@@ -132,8 +136,8 @@
 
         .add-interval button {
             padding: 10px 20px;
-            background: #28a745;
-            color: white;
+            background: var(--blue);
+            color: var(--on-blue);
             border: none;
             border-radius: 8px;
             font-size: 16px;
@@ -143,7 +147,7 @@
         }
 
         .add-interval button:hover {
-            background: #218838;
+            background: var(--deep);
         }
 
         .intervals-list {
@@ -157,17 +161,17 @@
             justify-content: space-between;
             align-items: center;
             padding: 15px;
-            background: #f8f9fa;
+            background: var(--source);
             border-radius: 8px;
-            border-left: 4px solid #667eea;
+            border-left: 4px solid var(--blue);
         }
 
         .interval-item.active {
-            background: #667eea;
-            color: white;
+            background: var(--blue);
+            color: var(--on-blue);
             font-weight: bold;
             transform: scale(1.02);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+            box-shadow: 0 4px 12px var(--wash);
         }
 
         .interval-item .time {
@@ -177,8 +181,8 @@
 
         .interval-item button {
             padding: 5px 15px;
-            background: #dc3545;
-            color: white;
+            background: var(--bad);
+            color: var(--on-blue);
             border: none;
             border-radius: 5px;
             cursor: pointer;
@@ -187,15 +191,15 @@
         }
 
         .interval-item button:hover {
-            background: #c82333;
+            background: var(--bad);
         }
 
         .interval-item.active button {
-            background: rgba(255, 255, 255, 0.3);
+            background: transparent; border: 1px solid currentColor;
         }
 
         .interval-item.active button:hover {
-            background: rgba(255, 255, 255, 0.5);
+            background: transparent; border: 1px solid currentColor;
         }
 
         .timer-display {
@@ -205,20 +209,20 @@
 
         .progress-text {
             font-size: 16px;
-            color: #666;
+            color: var(--muted);
             margin-bottom: 10px;
         }
 
         .countdown {
             font-size: 72px;
             font-weight: bold;
-            color: #667eea;
+            color: var(--blue);
             margin: 20px 0;
             font-variant-numeric: tabular-nums;
         }
 
         .countdown.warning {
-            color: #ff6b6b;
+            color: var(--bad);
             animation: pulse 1s infinite;
         }
 
@@ -246,47 +250,43 @@
         }
 
         .btn-start {
-            background: #28a745;
-            color: white;
+            background: var(--blue);
+            color: var(--on-blue);
         }
 
         .btn-start:hover {
-            background: #218838;
+            background: var(--deep);
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(40, 167, 69, 0.4);
         }
 
         .btn-pause {
-            background: #ffc107;
-            color: #333;
+            background: var(--chrome);
+            color: var(--ink);
         }
 
         .btn-pause:hover {
-            background: #e0a800;
+            background: var(--line);
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(255, 193, 7, 0.4);
         }
 
         .btn-stop {
-            background: #dc3545;
-            color: white;
+            background: var(--bad);
+            color: var(--on-blue);
         }
 
         .btn-stop:hover {
-            background: #c82333;
+            background: var(--bad);
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(220, 53, 69, 0.4);
         }
 
         .btn-skip {
-            background: #6c757d;
-            color: white;
+            background: var(--chrome);
+            color: var(--ink);
         }
 
         .btn-skip:hover {
-            background: #5a6268;
+            background: var(--line);
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(108, 117, 125, 0.4);
         }
 
         .controls button:disabled {
@@ -299,7 +299,7 @@
         .empty-state {
             text-align: center;
             padding: 40px;
-            color: #999;
+            color: var(--muted);
             font-size: 18px;
         }
 
@@ -627,7 +627,7 @@
 
             const routineNames = Object.keys(routines);
             if (routineNames.length === 0) {
-                container.innerHTML = '<div style="color: #999; font-size: 14px;">No saved routines yet</div>';
+                container.innerHTML = '<div style="color: var(--muted); font-size: 14px;">No saved routines yet</div>';
                 return;
             }
 

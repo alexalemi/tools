@@ -4,138 +4,119 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dice & Counters</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
-    :root {
-      --bg: #070907; --fg: #5cff8a; --dim: #3fd46a; --faint: #1f8a40;
-      --amber: #ffb000; --red: #ff5f5f; --glow: 0 0 2px rgba(92, 255, 138, 0.35);
-    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { background: #000; }
     body {
-      font-family: 'VT323', 'Courier New', Courier, monospace;
-      font-size: 1.25rem; line-height: 1.2;
-      background: var(--bg); color: var(--fg); min-height: 100vh; padding: 1.5rem;
-      text-shadow: var(--glow); -webkit-tap-highlight-color: transparent;
-      background-image: radial-gradient(ellipse at center, rgba(20, 60, 30, 0.35) 0%, rgba(0, 0, 0, 0) 70%);
-    }
-    /* scanlines + vignette */
-    body::before {
-      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 10;
-      background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 3px, rgba(0,0,0,0.08) 4px);
-    }
-    body::after {
-      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 11;
-      box-shadow: inset 0 0 4rem rgba(0,0,0,0.4);
+      font-family: var(--sans);
+      font-size: 1rem; line-height: 1.4;
+      background: var(--page); color: var(--ink); min-height: 100vh; padding: 1.5rem;
+      -webkit-tap-highlight-color: transparent;
     }
     .container { max-width: 42rem; margin: 0 auto; }
-    h1 { font-size: 2.25rem; font-weight: normal; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.25rem; }
-    h1::before { content: '> '; }
-    h1::after { content: '_'; animation: blink 1s steps(1) infinite; }
-    @keyframes blink { 50% { opacity: 0; } }
-    .subtitle { color: var(--dim); margin-bottom: 1rem; }
+    h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); margin-bottom: 1rem; }
     h2 {
-      font-size: 1.5rem; font-weight: normal; text-transform: uppercase; letter-spacing: 0.1em;
+      font-size: 1.2rem; font-weight: 700; 
       margin: 1.5rem 0 0.5rem; display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px dashed var(--faint); padding-bottom: 0.25rem;
+      border-bottom: 1px solid var(--line); padding-bottom: 0.25rem;
     }
-    h2::before { content: '== '; color: var(--dim); }
     h2 .small { font-size: 1rem; text-transform: none; letter-spacing: 0; }
     button {
       font-family: inherit; font-size: 1.125rem; cursor: pointer; user-select: none; touch-action: manipulation;
-      background: transparent; color: var(--fg); border: 1px solid var(--dim); border-radius: 0; padding: 0.4rem 0.75rem;
-      text-shadow: var(--glow); transition: none;
+      background: transparent; color: var(--ink); border: 1px solid var(--muted); border-radius: 0.4rem; padding: 0.4rem 0.75rem;
+      transition: none;
     }
-    button:hover { background: var(--fg); color: var(--bg); text-shadow: none; box-shadow: var(--glow); }
-    button:active { background: var(--amber); border-color: var(--amber); color: #000; }
-    button.ghost { border-color: transparent; color: var(--dim); padding: 0.1rem 0.4rem; }
-    button.ghost:hover { background: transparent; color: var(--fg); box-shadow: none; text-shadow: var(--glow); }
-    button.ghost::before { content: '['; } button.ghost::after { content: ']'; }
+    button:hover { background: var(--wash); border-color: var(--blue); }
+    button:active { background: var(--deep); border-color: var(--deep); color: var(--on-blue); }
+    button.ghost { border-color: transparent; color: var(--muted); padding: 0.1rem 0.4rem; }
+    button.ghost:hover { background: transparent; color: var(--ink); }
     input[type=text], input[type=number] {
-      font-family: inherit; font-size: 1.25rem; background: #000; color: var(--fg); text-shadow: var(--glow);
-      border: 1px solid var(--dim); border-radius: 0; padding: 0.4rem 0.75rem; outline: none; caret-color: var(--amber);
+      font-family: inherit; font-size: 1.25rem; background: var(--page); color: var(--ink);
+      border: 1px solid var(--muted); border-radius: 0.4rem; padding: 0.4rem 0.75rem; outline: none; caret-color: var(--blue);
     }
-    input:focus { border-color: var(--fg); box-shadow: var(--glow); }
-    input::placeholder { color: var(--faint); opacity: 0.8; text-shadow: none; }
-    code { font-family: inherit; color: var(--amber); }
+    input:focus { border-color: var(--ink); }
+    input::placeholder { color: var(--line); opacity: 0.8; }
+    code { font-family: inherit; color: var(--blue); }
 
     /* Dice */
     .dice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: 0.5rem; }
-    .dice-grid button { font-size: 1.5rem; padding: 0.75rem 0; border-color: var(--fg); }
+    .dice-grid button { font-size: 1.5rem; padding: 0.75rem 0; border-color: var(--steel); }
     .custom { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
     .custom input { flex: 1; min-width: 0; }
-    #rollBtn { padding: 0.4rem 1.25rem; border-color: var(--amber); color: var(--amber); }
-    #rollBtn:hover { background: var(--amber); color: #000; }
-    .examples { margin-top: 0.5rem; color: var(--dim); display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; font-size: 1rem; }
-    .examples button { font-size: 1rem; padding: 0.1rem 0.5rem; color: var(--dim); border-color: var(--faint); }
-    .examples button:hover { background: var(--dim); color: #000; }
+    #rollBtn { padding: 0.4rem 1.25rem; background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+    #rollBtn:hover { background: var(--deep); }
+    .examples { margin-top: 0.5rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; font-size: 1rem; }
+    .examples button { font-size: 1rem; padding: 0.1rem 0.5rem; color: var(--muted); border-color: var(--line); }
+    .examples button:hover { background: var(--wash); color: var(--ink); }
     .examples .note { flex-basis: 100%; }
     .groups { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 0.75rem; }
-    .group { flex: 1 1 8rem; max-width: 100%; padding: 0.5rem; border: 1px solid var(--faint); }
-    .group .gtotal { font-size: 2.75rem; line-height: 1; color: var(--fg); text-shadow: 0 0 4px rgba(92,255,138,0.5); }
-    .group .gtotal.crit { color: var(--amber); }
-    .group .gtotal.fumble { color: var(--red); }
-    .group .glabel { color: var(--dim); font-size: 1rem; }
+    .group { flex: 1 1 8rem; max-width: 100%; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.4rem; }
+    .group .gtotal { font-size: 2.75rem; line-height: 1; color: var(--ink); }
+    .group .gtotal.crit { color: var(--blue); }
+    .group .gtotal.fumble { color: var(--bad); }
+    .group .glabel { color: var(--muted); font-size: 1rem; }
     .group .tiles { margin-top: 0.4rem; }
     .group .tile { width: 2.25rem; height: 2.25rem; font-size: 1.4rem; }
     .roll-result {
-      margin-top: 0.75rem; padding: 1rem; border: 1px solid var(--fg); text-align: center; min-height: 6rem;
-      box-shadow: inset 0 0 20px rgba(51, 255, 102, 0.08);
+      margin-top: 0.75rem; padding: 1rem; background: var(--source); border: 1px solid var(--line); border-radius: 0.4rem; text-align: center; min-height: 6rem;
+     
     }
-    .roll-result .total { font-size: 4.5rem; line-height: 1; color: var(--fg); text-shadow: 0 0 4px rgba(92,255,138,0.5); }
-    .roll-result .total.crit { color: var(--amber); text-shadow: 0 0 4px rgba(255,176,0,0.5); }
-    .roll-result .total.fumble { color: var(--red); text-shadow: 0 0 4px rgba(255,95,95,0.5); }
-    .roll-result .detail { color: var(--dim); margin-top: 0.25rem; word-break: break-word; }
-    .roll-result .detail .max { color: var(--amber); }
-    .roll-result .detail .min { color: var(--red); }
-    .roll-result .empty { color: var(--dim); line-height: 4rem; }
-    .roll-result .empty::before { content: '> '; }
+    .roll-result .total { font-size: 4.5rem; line-height: 1; color: var(--ink); }
+    .roll-result .total.crit { color: var(--blue); }
+    .roll-result .total.fumble { color: var(--bad); }
+    .roll-result .detail { color: var(--muted); margin-top: 0.25rem; word-break: break-word; }
+    .roll-result .detail .max { color: var(--blue); }
+    .roll-result .detail .min { color: var(--bad); }
+    .roll-result .empty { color: var(--muted); line-height: 4rem; }
     .roll-result.bump { animation: flicker 0.15s steps(2) 1; }
     @keyframes flicker { 0% { opacity: 0.7; } 100% { opacity: 1; } }
     .tiles { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin-top: 0.75rem; }
-    .tile-group { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.4rem; border: 1px dashed var(--faint); }
-    .tile-group .tag { color: var(--dim); width: 100%; text-align: left; font-size: 1rem; }
+    .tile-group { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.4rem; border: 1px solid var(--line); }
+    .tile-group .tag { color: var(--muted); width: 100%; text-align: left; font-size: 1rem; }
     .tile {
       width: 2.75rem; height: 2.75rem; display: flex; align-items: center; justify-content: center;
-      border: 1px solid var(--dim); font-size: 1.75rem; color: var(--fg);
+      border: 1px solid var(--steel); border-radius: 0.4rem; font-size: 1.5rem; color: var(--ink);
     }
-    .tile.hit { border-color: var(--amber); color: var(--amber); background: rgba(255, 176, 0, 0.1); text-shadow: 0 0 3px rgba(255,176,0,0.4); }
+    .tile.hit { border-color: var(--blue); color: var(--blue); background: var(--wash); }
     .tile.miss { opacity: 0.4; }
-    .tile.max { border-color: var(--amber); color: var(--amber); }
-    .tile.min { border-color: var(--red); color: var(--red); }
+    .tile.max { border-color: var(--blue); color: var(--blue); }
+    .tile.min { border-color: var(--bad); color: var(--bad); }
     .tile.dropped { opacity: 0.3; text-decoration: line-through; }
-    .history { margin-top: 0.5rem; color: var(--dim); display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 1rem; }
-    .history span b { color: var(--dim); font-weight: normal; }
+    .history { margin-top: 0.5rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 1rem; }
+    .history span b { color: var(--muted); font-weight: normal; }
 
     /* Counters */
     .counters { display: flex; flex-direction: column; gap: 0.5rem; }
     .counter {
       display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: center;
-      padding: 0.75rem; border: 1px solid var(--faint); border-left: 4px solid var(--c, var(--dim));
+      padding: 0.75rem; border: 1px solid var(--line); border-left: 4px solid var(--c, var(--muted));
     }
     .counter .name {
-      background: transparent; border: none; border-bottom: 1px solid transparent; color: var(--fg); font-size: 1.375rem;
-      padding: 0.25rem 0; width: 100%; min-width: 0; text-transform: uppercase; letter-spacing: 0.05em;
+      background: transparent; border: none; border-bottom: 1px solid transparent; color: var(--ink); font-size: 1.375rem;
+      padding: 0.25rem 0; width: 100%; min-width: 0;
     }
-    .counter .name:focus { box-shadow: none; border-bottom-color: var(--fg); }
+    .counter .name:focus { border-bottom-color: var(--ink); }
     .counter .controls { display: flex; align-items: center; gap: 0.25rem; }
-    .counter .controls button { width: 2.75rem; height: 2.75rem; font-size: 1.5rem; padding: 0; }
+    .counter .controls button { width: 2.75rem; height: 2.75rem; font-size: 1.5rem; padding: 0; border-color: var(--line); }
     .counter .controls button.big { font-size: 1.125rem; }
     .counter .value {
-      width: 4.5rem; text-align: center; font-size: 2.5rem; color: var(--amber); text-shadow: 0 0 3px rgba(255,176,0,0.4);
+      width: 4.5rem; text-align: center; font-size: 2.25rem; color: var(--blue);
       background: transparent; border: none; padding: 0; -moz-appearance: textfield;
     }
     .counter .value::-webkit-outer-spin-button, .counter .value::-webkit-inner-spin-button { -webkit-appearance: none; }
-    .counter .value:focus { box-shadow: none; border-bottom: 1px solid var(--amber); }
-    .counter .meta { grid-column: 1 / -1; display: flex; gap: 0.5rem; justify-content: space-between; color: var(--dim); font-size: 1rem; }
+    .counter .value:focus { border-bottom: 1px solid var(--blue); }
+    .counter .meta { grid-column: 1 / -1; display: flex; gap: 0.5rem; justify-content: space-between; color: var(--muted); font-size: 1rem; }
     .counter .meta button { font-size: 1rem; }
     .add-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
     .add-row input { flex: 1; min-width: 0; }
     .presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: center; }
-    .presets button { color: var(--dim); border-color: var(--faint); font-size: 1rem; padding: 0.15rem 0.5rem; }
-    .presets button:hover { background: var(--dim); color: #000; }
-    .footer { margin-top: 1.5rem; color: var(--dim); text-align: center; font-size: 1rem; }
+    .presets button { color: var(--muted); border-color: var(--line); font-size: 1rem; padding: 0.15rem 0.5rem; }
+    .presets button:hover { background: var(--wash); color: var(--ink); }
+    .footer { margin-top: 1.5rem; color: var(--muted); text-align: center; font-size: 1rem; }
   </style>
 </head>
 <body>
@@ -174,7 +155,7 @@
       <button onclick="addCounterFromForm()">Add</button>
     </div>
     <div class="presets">
-      <span style="color:var(--faint)">Presets:</span>
+      <span style="color:var(--muted)">Presets:</span>
       <button onclick="preset('life')">Life (20 / 20)</button>
       <button onclick="preset('hp')">HP / Round</button>
       <button onclick="preset('players4')">4 players</button>
@@ -378,7 +359,7 @@ exprEl.addEventListener('keydown', e => { if (e.key === 'Enter') rollExpr(); });
 
 // ------------------------------------------------------------ Counters --
 const KEY = 'dice-counters-v1';
-const COLORS = ['#33ff66', '#ffb000', '#ff5f5f', '#5fd7ff', '#ff79c6', '#bd93f9', '#f1fa8c', '#1f9a44'];
+const COLORS = ['#3685b5', '#d08c3c', '#c4544c', '#4a9c74', '#8a6fb8', '#5fb3b3', '#b8608f', '#7a8296'];
 let counters = load();
 
 function load() {

@@ -3,58 +3,58 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark">
   <title>P2P Chess</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #1d1b18; --panel: #29261f; --fg: #ece4d4; --dim: #a39a88; --accent: #e0a84a;
-      --light: #ecd9b4; --dark: #a9794f; --sel: #f4d35e; --last: rgba(244, 211, 94, 0.45);
+      --light: #dde8f1; --dark: #6b9cbf; --sel: #f4d35e; --last: rgba(244, 211, 94, 0.45);
       --check: radial-gradient(circle, #ff4d4d 0%, rgba(255,77,77,0.55) 45%, transparent 75%);
-      --ok: #7bc96f; --bad: #e86a5c;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg);
-      font-family: system-ui, sans-serif; line-height: 1.4;
+      margin: 0; min-height: 100vh; background: var(--page); color: var(--ink);
+      font-family: var(--sans); line-height: 1.4;
       display: flex; justify-content: center; padding: 1rem;
       -webkit-tap-highlight-color: transparent;
     }
     main { width: min(100%, 34rem); }
     h1 { font-size: 1.4rem; margin: 0 0 0.75rem; display: flex; align-items: center; gap: 0.6rem; }
     h1 a { color: inherit; text-decoration: none; }
-    .conn { font-size: 0.85rem; font-weight: normal; color: var(--dim); margin-left: auto; display: flex; align-items: center; gap: 0.4rem; }
-    .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--dim); }
-    .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-    .dot.wait { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+    .conn { font-size: 0.85rem; font-weight: normal; color: var(--muted); margin-left: auto; display: flex; align-items: center; gap: 0.4rem; }
+    .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--on); box-shadow: 0 0 6px var(--on); }
+    .dot.wait { background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
     .dot.err { background: var(--bad); }
     @keyframes pulse { 50% { opacity: 0.35; } }
     button {
-      font: inherit; color: var(--fg); background: var(--panel); border: 1px solid #4a443a;
+      font: inherit; color: var(--ink); background: var(--source); border: 1px solid var(--line);
       border-radius: 0.4rem; padding: 0.45rem 0.8rem; cursor: pointer; touch-action: manipulation;
     }
-    button:hover { border-color: var(--accent); }
-    button.primary { background: var(--accent); color: #1d1b18; border-color: var(--accent); font-weight: 600; }
+    button:hover { border-color: var(--blue); }
+    button.primary { background: var(--blue); color: var(--on-blue); border-color: var(--blue); font-weight: 600; }
     button.danger { border-color: var(--bad); color: var(--bad); }
-    .panel { background: var(--panel); border-radius: 0.5rem; padding: 0.9rem 1rem; margin-bottom: 0.9rem; }
+    .panel { background: var(--source); border-radius: 0.5rem; padding: 0.9rem 1rem; margin-bottom: 0.9rem; }
     .panel p { margin: 0 0 0.6rem; }
     .panel p:last-child { margin-bottom: 0; }
     .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-    .muted { color: var(--dim); font-size: 0.9rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
     input.link {
-      flex: 1; min-width: 10rem; font: inherit; font-size: 0.85rem; background: #15130f; color: var(--fg);
-      border: 1px solid #4a443a; border-radius: 0.4rem; padding: 0.45rem 0.6rem;
+      flex: 1; min-width: 10rem; font: inherit; font-size: 0.85rem; background: var(--page); color: var(--ink);
+      border: 1px solid var(--line); border-radius: 0.4rem; padding: 0.45rem 0.6rem;
     }
 
     .status { font-size: 1.05rem; margin: 0 0 0.5rem; min-height: 1.5em; display: flex; justify-content: space-between; gap: 1rem; }
     .status .err { color: var(--bad); font-size: 0.85rem; }
-    .captured { min-height: 1.6rem; font-size: 1.25rem; letter-spacing: -0.1em; color: var(--dim); }
+    .captured { min-height: 1.6rem; font-size: 1.25rem; letter-spacing: -0.1em; color: var(--muted); }
 
     .board-wrap { position: relative; }
     .board {
       display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1;
       border-radius: 0.3rem; overflow: hidden; user-select: none;
-      box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
     }
     .board [role=row] { display: contents; }
     .sq:focus-visible { outline: 0.2rem solid #0b57d0; outline-offset: -0.2rem; box-shadow: inset 0 0 0 0.35rem #fff; z-index: 3; }
@@ -87,25 +87,25 @@
     .promo button:focus-visible { outline: 0.2rem solid #0b57d0; }
 
     .moves {
-      margin-top: 0.9rem; font-family: ui-monospace, monospace; font-size: 0.9rem;
+      margin-top: 0.9rem; font-family: var(--mono); font-size: 0.9rem;
       display: grid; grid-template-columns: 2.5rem 1fr 1fr; row-gap: 0.15rem; max-height: 10rem; overflow-y: auto;
     }
-    .moves .n { color: var(--dim); }
+    .moves .n { color: var(--muted); }
     .controls { margin-top: 0.9rem; }
     .moves button { font: inherit; text-align: left; background: none; border: 0; border-radius: 0.2rem; padding: 0 0.25rem; min-block-size: 24px; }
     @media (pointer: coarse) { .moves button { min-block-size: 2.25rem; } }
-    .moves button[aria-current] { background: #4a443a; }
-    .moves .bad { color: var(--accent); } .moves .blunder { color: var(--bad); }
+    .moves button[aria-current] { background: var(--wash); }
+    .moves .bad { color: var(--warn); } .moves .blunder { color: var(--bad); }
     .arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
     .arrow line { stroke: #2f7d4f; stroke-width: 0.17; stroke-linecap: round; opacity: 0.8; }
     .arrow circle { fill: #2f7d4f; opacity: 0.8; }
     #review { margin-top: 0.9rem; }
-    .evalbar { height: 0.6rem; background: #0f0d0b; border-radius: 0.3rem; overflow: hidden; margin-bottom: 0.6rem; }
-    .evalbar div { height: 100%; width: 50%; background: #f5efe2; transition: width 0.2s; }
+    .evalbar { height: 0.6rem; background: #2b2d54; border: 1px solid var(--line); border-radius: 0.3rem; overflow: hidden; margin-bottom: 0.6rem; }
+    .evalbar div { height: 100%; width: 50%; background: #fefefe; transition: width 0.2s; }
     @media (prefers-reduced-motion: reduce) { .evalbar div { transition: none; } }
-    select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid #4a443a; border-radius: 0.4rem; padding: 0.4rem; }
+    select { font: inherit; color: var(--ink); background: var(--source); border: 1px solid var(--line); border-radius: 0.4rem; padding: 0.4rem; }
     footer { margin-top: 1.5rem; }
-    details summary { cursor: pointer; color: var(--dim); }
+    details summary { cursor: pointer; color: var(--muted); }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -117,7 +117,7 @@
   <section id="lobby" hidden>
     <div class="panel">
       <p>Play chess directly between two browsers. There's no game server: browsers find each other via public
-        <a href="https://nostr.com" style="color:var(--accent)">Nostr</a> relays, then talk over a direct WebRTC connection.</p>
+        <a href="https://nostr.com" style="color:var(--blue)">Nostr</a> relays, then talk over a direct WebRTC connection.</p>
       <p>Start a game, then send the invite link to your opponent.</p>
       <div class="row">
         <button class="primary" data-start="w">Play as White</button>
@@ -157,7 +157,7 @@
         <input class="link" id="inviteLink" readonly aria-label="Invite link">
         <button id="copyInvite">Copy invite link</button>
       </div>
-      <p class="muted" id="sayIt" style="margin-top:0.6rem" hidden>Or have them open this page and enter: <strong id="sayWords" style="color:var(--fg)"></strong></p>
+      <p class="muted" id="sayIt" style="margin-top:0.6rem" hidden>Or have them open this page and enter: <strong id="sayWords" style="color:var(--ink)"></strong></p>
     </div>
 
     <div class="status"><span id="status"></span><span class="err" id="err" role="status"></span></div>
@@ -198,8 +198,8 @@
       <select id="thinkTime"><option value="500">½ second</option><option value="2000">2 seconds</option><option value="8000">8 seconds</option></select></label></p>
 
     <footer>
-      <p class="muted" id="credits" hidden>Stockfish is <a style="color:var(--accent)" href="https://github.com/nmrugg/stockfish.js/tree/v19.0.1">Stockfish.js 19</a>
-        (<a style="color:var(--accent)" href="engines/stockfish/Copying.txt">GPLv3</a>), running in your browser.</p>
+      <p class="muted" id="credits" hidden>Stockfish is <a style="color:var(--blue)" href="https://github.com/nmrugg/stockfish.js/tree/v19.0.1">Stockfish.js 19</a>
+        (<a style="color:var(--blue)" href="engines/stockfish/Copying.txt">GPLv3</a>), running in your browser.</p>
       <details id="linkDetails">
         <summary>Links &amp; details</summary>
         <p class="muted">You are <strong id="roleName"></strong>. Room <code id="roomName"></code>.</p>

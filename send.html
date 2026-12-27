@@ -3,45 +3,41 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <title>Send Files</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
-    /* Brown paper, a white label, and red string. */
-    :root {
-      color-scheme: light dark;
-      --paper: light-dark(#d9bd94, #2b2218); --label: light-dark(#fffdf8, #3a2f23);
-      --ink: light-dark(#2f2115, #f3e8d8); --soft: light-dark(#6d5640, #c2ab8f);
-      --line: light-dark(#cdb595, #5d4c39); --string: light-dark(#b3261e, #ff8f7d); --on-string: light-dark(#ffffff, #2b1310);
-    }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body {
-      margin: 0; min-height: 100dvh; padding: 2.5rem 1rem 4rem; background: var(--paper); color: var(--ink);
-      font-family: system-ui, sans-serif; line-height: 1.45; overflow-wrap: anywhere;
+      margin: 0; min-height: 100dvh; padding: 2.5rem 1rem 4rem; background: var(--page); color: var(--ink);
+      font-family: var(--sans); line-height: 1.45; overflow-wrap: anywhere;
     }
     main { max-width: 36rem; margin: 0 auto; }
     h1 { font-size: 2rem; line-height: 1.1; margin: 0 0 1.25rem; }
     h2 { font-size: 1.05rem; margin: 0 0 0.6rem; }
     p { margin: 0 0 0.9rem; text-wrap: pretty; }
-    a { color: var(--string); }
-    section, form { background: var(--label); border-radius: 0.4rem; padding: 1.25rem; margin-bottom: 1rem; }
+    a { color: var(--blue); }
+    section, form { background: var(--source); border-radius: 0.4rem; padding: 1.25rem; margin-bottom: 1rem; border: 1px solid var(--line); }
     button, input, .button { font: inherit; color: var(--ink); min-height: 2.75rem; border-radius: 0.4rem; border: 1px solid var(--line); }
     button, .button {
       display: inline-flex; align-items: center; background: transparent; padding: 0.4rem 1rem; cursor: pointer;
       text-decoration: none; touch-action: manipulation; white-space: nowrap;
     }
-    :is(button, .button):hover { border-color: var(--string); }
-    :is(button, .button).primary { background: var(--string); border-color: var(--string); color: var(--on-string); font-weight: 600; }
-    :is(button, .button, input, a):focus-visible { outline: 0.2rem solid light-dark(#1c5fc4, #8fbcff); outline-offset: 0.15rem; }
+    :is(button, .button):hover { border-color: var(--blue); }
+    :is(button, .button).primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 600; }
+    :is(button, .button, input, a):focus-visible { outline: 0.2rem solid var(--blue); outline-offset: 0.15rem; }
     input { flex: 1; min-width: 10rem; background: transparent; padding: 0.4rem 0.7rem; }
     .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-    .muted { color: var(--soft); font-size: 0.9rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
     #message { font-weight: 600; }
     #message:empty { display: none; }
 
-    #drop { border: 2px dashed var(--soft); text-align: center; padding: 3rem 1.25rem; }
-    body.dragging :is(#drop, #sharing) { outline: 3px solid var(--string); outline-offset: 3px; }
+    #drop { border: 2px dashed var(--steel); text-align: center; padding: 3rem 1.25rem; }
+    body.dragging :is(#drop, #sharing) { outline: 3px solid var(--blue); outline-offset: 3px; }
 
     #linkBox { display: grid; grid-template-columns: 1fr auto; gap: 1.25rem; align-items: center; }
     #words { font-size: 1.35rem; font-weight: 700; line-height: 1.25; text-wrap: balance; }
@@ -55,7 +51,7 @@
     li:first-child { border-top: 0; }
     li > :is(button, .button) { grid-area: 1 / 2 / 3 / 3; }
     .name { font-weight: 600; }
-    progress { grid-column: 1 / -1; width: 100%; accent-color: var(--string); margin-top: 0.4rem; }
+    progress { grid-column: 1 / -1; width: 100%; accent-color: var(--blue); margin-top: 0.4rem; }
   </style>
 </head>
 <body>

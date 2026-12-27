@@ -1,0 +1,38 @@
+/* The look of blog.alexalemi.com, shared by every tool. txtpad and lunapad have their own copy of these
+   colors, because they work offline. Rules use :where() so that anything a page says wins. */
+@font-face { font-family: Lato; font-weight: 400; font-display: swap; src: url(txtpad/fonts/lato-latin-400.woff2) format('woff2'); }
+@font-face { font-family: Lato; font-weight: 700; font-display: swap; src: url(txtpad/fonts/lato-latin-700.woff2) format('woff2'); }
+@font-face { font-family: Mulish; font-weight: 700; font-display: swap; src: url(fonts/mulish-latin-700.woff2) format('woff2'); }
+
+:root {
+  color-scheme: light dark;
+  --page: #fefefe; --source: #f3f4f7; --chrome: #e4e6ec; --line: #c3c7d3;
+  --ink: #2b2d54; --muted: #62657c;
+  --blue: #0471a6; --deep: #035a85; --on-blue: #ffffff; --steel: #3685b5; --wash: rgb(4 113 166 / 0.1);
+  --on: #27774a; --warn: #8a4b12; --bad: #b3261e;
+  --sans: Lato, system-ui, sans-serif; --head: Mulish, Lato, system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+}
+/* .dark is for things that stay dark whatever the setting, such as a video call. */
+.dark {
+  color-scheme: dark;
+  --page: #16171f; --source: #1d1f29; --chrome: #282a37; --line: #414458;
+  --ink: #e3e4f0; --muted: #a0a3ae;
+  --blue: #7cc4f0; --deep: #a6d8f0; --on-blue: #16171f; --steel: #6fb3de; --wash: rgb(124 196 240 / 0.18);
+  --on: #5fc48d; --warn: #e0b083; --bad: #ff8a80;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --page: #16171f; --source: #1d1f29; --chrome: #282a37; --line: #414458;
+  --ink: #e3e4f0; --muted: #a0a3ae;
+  --blue: #7cc4f0; --deep: #a6d8f0; --on-blue: #16171f; --steel: #6fb3de; --wash: rgb(124 196 240 / 0.18);
+  --on: #5fc48d; --warn: #e0b083; --bad: #ff8a80;
+} }
+
+:where(html) { background: var(--page); color: var(--ink); font-family: var(--sans); accent-color: var(--blue); -webkit-text-size-adjust: 100%; }
+:where(h1, h2, h3) { font-family: var(--head); color: var(--ink); }
+:where(a) { color: var(--blue); }
+:where(a:hover) { color: var(--steel); }
+:where(button, input, select, textarea) { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 0.4rem; }
+:where(button) { cursor: pointer; padding: 0.4em 1em; }
+:where(button:hover) { border-color: var(--blue); }
+:where(:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }

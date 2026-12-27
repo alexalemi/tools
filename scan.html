@@ -4,82 +4,87 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Page Scanner</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fefefe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16171f" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="theme.css">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0f172a; color: #f1f5f9; min-height: 100vh; padding: 1.5rem 1rem;
+      font-family: var(--sans);
+      background: var(--page); color: var(--ink); min-height: 100vh; padding: 1.5rem 1rem;
     }
     .container { max-width: 42rem; margin: 0 auto; }
-    h1 { font-size: 1.5rem; font-weight: bold; color: #22d3ee; margin-bottom: 0.25rem; }
-    h2 { font-size: 0.875rem; font-weight: 600; color: #22d3ee; margin: 1.25rem 0 0.5rem; }
-    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 1rem; line-height: 1.4; }
+    h1 { font-size: 1.75rem; font-weight: bold; color: var(--ink); margin-bottom: 0.25rem; }
+    h2 { font-size: 0.875rem; font-weight: 600; color: var(--blue); margin: 1.25rem 0 0.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; margin-bottom: 1rem; line-height: 1.4; }
     button, .btn {
-      display: inline-block; padding: 0.6rem 1rem; background: #0891b2; border: none; border-radius: 0.5rem;
-      color: #fff; font-size: 0.875rem; font-weight: 500; cursor: pointer; text-align: center;
+      display: inline-block; padding: 0.6rem 1rem; background: var(--blue); border: none; border-radius: 0.5rem;
+      color: var(--on-blue); font-size: 0.875rem; font-weight: 500; cursor: pointer; text-align: center;
     }
-    button:hover, .btn:hover { background: #06b6d4; }
-    button.ghost { background: #334155; }
-    button.ghost:hover { background: #475569; }
+    button:hover, .btn:hover { background: var(--deep); }
+    button.ghost { background: var(--chrome); color: var(--ink); }
+    button.ghost:hover { background: var(--line); }
     button:disabled { opacity: 0.5; cursor: default; }
     .btn input { display: none; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
-    .bar label { font-size: 0.8rem; color: #94a3b8; display: flex; align-items: center; gap: 0.4rem; }
+    .bar label { font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 0.4rem; }
+    .bar label.btn { font-size: 0.875rem; color: var(--on-blue); }
     .bar label.wide { flex: 1 1 100%; }
-    .bar label.wide input { flex: 1; min-width: 0; height: 2rem; accent-color: #22d3ee; }
+    .bar label.wide input { flex: 1; min-width: 0; height: 2rem; accent-color: var(--blue); }
     .bar label.wide output { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; }
     select, input[type=password], textarea {
-      background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; color: #fff;
+      background: var(--source); border: 1px solid var(--line); border-radius: 0.5rem; color: var(--ink);
       padding: 0.45rem 0.5rem; font-size: 0.875rem; outline: none;
     }
-    select:focus, input:focus, textarea:focus { border-color: #22d3ee; }
+    select:focus, input:focus, textarea:focus { border-color: var(--blue); }
     textarea { width: 100%; resize: vertical; line-height: 1.5; font-family: inherit; }
-    .status { font-size: 0.8rem; color: #94a3b8; min-height: 1.2rem; margin-bottom: 0.5rem; }
-    .status.error { color: #f87171; }
+    .status { font-size: 0.8rem; color: var(--muted); min-height: 1.2rem; margin-bottom: 0.5rem; }
+    .status.error { color: var(--bad); }
     .hidden { display: none !important; }
 
     .stage {
-      position: relative; border-radius: 0.5rem; overflow: hidden; background: #020617;
+      position: relative; border-radius: 0.5rem; overflow: hidden; background: var(--chrome);
       user-select: none; -webkit-user-select: none;
     }
     .stage canvas#photo { display: block; width: 100%; height: auto; }
     .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .stage polygon { fill: rgba(34, 211, 238, 0.12); stroke: #22d3ee; stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .stage polygon { fill: var(--wash); stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; }
     .handle {
       position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
       touch-action: none; cursor: grab; display: grid; place-items: center;
     }
     .handle::after {
-      content: ''; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #22d3ee;
-      background: rgba(15, 23, 42, 0.5); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+      content: ''; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--blue);
+      background: color-mix(in srgb, var(--page) 85%, transparent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
     }
-    .handle.active::after { border-color: #fbbf24; }
+    .handle.active::after { border-color: var(--warn); }
     #loupe {
       position: absolute; top: 8px; width: 120px; height: 120px; border-radius: 50%;
-      border: 2px solid #fbbf24; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); pointer-events: none;
+      border: 2px solid var(--warn); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); pointer-events: none;
     }
     #result { display: block; max-width: 100%; height: auto; border-radius: 0.5rem; background: #fff; margin: 0 auto; }
-    details { margin: 0.5rem 0 0.75rem; padding: 0.6rem 0.75rem; background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; }
-    details summary { font-size: 0.8rem; color: #94a3b8; cursor: pointer; }
+    details { margin: 0.5rem 0 0.75rem; padding: 0.6rem 0.75rem; background: var(--source); border: 1px solid var(--line); border-radius: 0.5rem; }
+    details summary { font-size: 0.8rem; color: var(--muted); cursor: pointer; }
     details .field { margin-top: 0.6rem; }
-    details label { display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 0.25rem; }
+    details label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.25rem; }
     details input, details select { width: 100%; }
-    details textarea, details input { background: #0f172a; }
+    details textarea, details input { background: var(--page); }
     .tray { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.25rem 0 0.5rem; }
     .tray:empty { display: none; }
-    .tray .pg { position: relative; flex: none; border: 2px solid #334155; border-radius: 0.4rem; overflow: hidden; background: #fff; }
-    .tray .pg.current { border-color: #22d3ee; }
+    .tray .pg { position: relative; flex: none; border: 2px solid var(--line); border-radius: 0.4rem; overflow: hidden; background: #fff; }
+    .tray .pg.current { border-color: var(--blue); }
     .tray .pg img { display: block; height: 104px; width: auto; }
     .tray .pg span {
-      position: absolute; left: 0; bottom: 0; padding: 0 0.35rem; font-size: 0.7rem; background: rgba(15, 23, 42, 0.8);
-      color: #f1f5f9; border-top-right-radius: 0.3rem;
+      position: absolute; left: 0; bottom: 0; padding: 0 0.35rem; font-size: 0.7rem; background: color-mix(in srgb, var(--page) 85%, transparent);
+      color: var(--ink); border-top-right-radius: 0.3rem;
     }
     .tray .pg button {
       position: absolute; top: 0; right: 0; width: 28px; height: 28px; padding: 0; border-radius: 0 0 0 0.4rem;
-      background: rgba(15, 23, 42, 0.8); font-size: 0.8rem; line-height: 1;
+      background: color-mix(in srgb, var(--page) 85%, transparent); font-size: 0.8rem; line-height: 1;
     }
-    .note { font-size: 0.75rem; color: #64748b; line-height: 1.5; margin-top: 0.5rem; }
-    .note a { color: #0891b2; }
+    .note { font-size: 0.75rem; color: var(--muted); line-height: 1.5; margin-top: 0.5rem; }
+    .note a { color: var(--blue); }
   </style>
 </head>
 <body>
@@ -89,7 +94,7 @@
 
     <div class="bar">
       <label class="btn">Take photo<input type="file" id="camera" accept="image/*" capture="environment"></label>
-      <label class="btn" style="background:#334155">Choose image<input type="file" id="picker" accept="image/*"></label>
+      <label class="btn" style="background:var(--chrome);color:var(--ink)">Choose image<input type="file" id="picker" accept="image/*"></label>
     </div>
     <div id="status" class="status">A dark, plain background behind the page makes edge detection most reliable.</div>
 
