@@ -57,7 +57,8 @@
 <body>
 <main>
   <h1>Send Files</h1>
-  <p id="message" role="status"></p>
+  <p id="message" role="status">Starting…</p>
+  <noscript><p>This page needs JavaScript.</p></noscript>
 
   <div id="home" hidden>
     <section id="drop">
@@ -116,6 +117,18 @@
   <input type="file" id="picker" multiple hidden>
 </main>
 
+<script>
+  // Everything above stays hidden until the module below has run, so if it can't, say why.
+  addEventListener('error', e => {
+    if (!document.getElementById('home').hidden || !document.getElementById('receiving').hidden || !document.getElementById('sharing').hidden) return;
+    const script = e.target instanceof HTMLScriptElement;
+    if (script && e.target.type !== 'module') return; // the page works without the QR code
+    document.getElementById('message').textContent = script
+      ? "Part of this page couldn't be loaded. Check your internet connection, turn off any content blocker for this page, then reload."
+      : `This page doesn't work in this browser. Update it, or try another one. (${e.message})`;
+  }, true); // a script that fails to load doesn't bubble
+</script>
+<script src="compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
 <script type="module">
 import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
@@ -368,6 +381,7 @@ const busyFile = f => f.state === 'queued' || f.state === 'active';
 
 async function receive() {
   $('receiving').hidden = false;
+  say('');
   cleanUp();
   setTimeout(() => { if (!theirShare) $('waiting').textContent = 'Still looking. Check that their page is open and their screen is on, and that the words match.'; }, 20000);
   let here;
