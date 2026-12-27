@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Send Files</title>
+  <style>
+    /* Brown paper, a white label, and red string. */
+    :root {
+      color-scheme: light dark;
+      --paper: light-dark(#d9bd94, #2b2218); --label: light-dark(#fffdf8, #3a2f23);
+      --ink: light-dark(#2f2115, #f3e8d8); --soft: light-dark(#6d5640, #c2ab8f);
+      --line: light-dark(#cdb595, #5d4c39); --string: light-dark(#b3261e, #ff8f7d); --on-string: light-dark(#ffffff, #2b1310);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; min-height: 100dvh; padding: 2.5rem 1rem 4rem; background: var(--paper); color: var(--ink);
+      font-family: system-ui, sans-serif; line-height: 1.45; overflow-wrap: anywhere;
+    }
+    main { max-width: 36rem; margin: 0 auto; }
+    h1 { font-size: 2rem; line-height: 1.1; margin: 0 0 1.25rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 0.6rem; }
+    p { margin: 0 0 0.9rem; text-wrap: pretty; }
+    a { color: var(--string); }
+    section, form { background: var(--label); border-radius: 0.4rem; padding: 1.25rem; margin-bottom: 1rem; }
+    button, input, .button { font: inherit; color: var(--ink); min-height: 2.75rem; border-radius: 0.4rem; border: 1px solid var(--line); }
+    button, .button {
+      display: inline-flex; align-items: center; background: transparent; padding: 0.4rem 1rem; cursor: pointer;
+      text-decoration: none; touch-action: manipulation; white-space: nowrap;
+    }
+    :is(button, .button):hover { border-color: var(--string); }
+    :is(button, .button).primary { background: var(--string); border-color: var(--string); color: var(--on-string); font-weight: 600; }
+    :is(button, .button, input, a):focus-visible { outline: 0.2rem solid light-dark(#1c5fc4, #8fbcff); outline-offset: 0.15rem; }
+    input { flex: 1; min-width: 10rem; background: transparent; padding: 0.4rem 0.7rem; }
+    .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+    .muted { color: var(--soft); font-size: 0.9rem; }
+    #message { font-weight: 600; }
+    #message:empty { display: none; }
+
+    #drop { border: 2px dashed var(--soft); text-align: center; padding: 3rem 1.25rem; }
+    body.dragging :is(#drop, #sharing) { outline: 3px solid var(--string); outline-offset: 3px; }
+
+    #linkBox { display: grid; grid-template-columns: 1fr auto; gap: 1.25rem; align-items: center; }
+    #words { font-size: 1.35rem; font-weight: 700; line-height: 1.25; text-wrap: balance; }
+    #qr { background: #fff; padding: 0.5rem; border-radius: 0.3rem; line-height: 0; justify-self: start; }
+    #qr:empty { display: none; }
+    #qr svg { width: 8.5rem; height: 8.5rem; }
+    @media (max-width: 27rem) { #linkBox { grid-template-columns: 1fr; } }
+
+    ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+    li { display: grid; grid-template-columns: 1fr auto; gap: 0 0.8rem; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+    li:first-child { border-top: 0; }
+    li > :is(button, .button) { grid-area: 1 / 2 / 3 / 3; }
+    .name { font-weight: 600; }
+    progress { grid-column: 1 / -1; width: 100%; accent-color: var(--string); margin-top: 0.4rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Send Files</h1>
+  <p id="message" role="status"></p>
+
+  <div id="home" hidden>
+    <section id="drop">
+      <p>Drop files here, or</p>
+      <button class="primary" data-pick>Choose files</button>
+    </section>
+    <p>You get a link to send. Files go straight from your browser to theirs, encrypted, and are never stored on a server. Keep the page open until they have them.</p>
+    <form id="joinForm">
+      <p><label for="joinWords">Been given some words? Enter them to get the files:</label></p>
+      <div class="row">
+        <input id="joinWords" placeholder="four words" autocapitalize="none" autocomplete="off" spellcheck="false">
+        <button>Next</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="sharing" hidden>
+    <section>
+      <div id="linkBox">
+        <div>
+          <p>Send this link, or have them enter these words at <span id="site"></span>:</p>
+          <p id="words"></p>
+          <div class="row">
+            <button class="primary" id="share" hidden>Share link</button>
+            <button id="copy">Copy link</button>
+          </div>
+        </div>
+        <div id="qr" role="img" aria-label="QR code for the link"></div>
+      </div>
+    </section>
+    <section>
+      <h2>People</h2>
+      <p class="muted" id="nobody">Nobody has opened the link yet. Keep this page open and awake: the files are sent from here.</p>
+      <ul id="people"></ul>
+    </section>
+    <section>
+      <h2 id="mineTitle">Files</h2>
+      <ul id="mine"></ul>
+      <div class="row">
+        <button data-pick>Add files</button>
+        <button id="stop">Stop sharing</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="receiving" hidden>
+    <section>
+      <h2 id="theirsTitle">Looking for the sender…</h2>
+      <p class="muted" id="waiting">Their page has to be open for this to work.</p>
+      <ul id="theirs"></ul>
+      <button class="primary" id="all" hidden></button>
+    </section>
+    <p><a href="send.html">Send files of your own</a></p>
+  </div>
+
+  <input type="file" id="picker" multiple hidden>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script type="module">
+import { joinRoom } from 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+import { turnServers } from './turn.js';
+import { words } from './words.js';
+
+const APP_ID = 'alexalemi.com/tools/send';
+const WORDS = 4;               // in new links; any link of three or more works
+const MB = 1024 ** 2;
+const MIN_BLOCK = MB / 4, MAX_BLOCK = 16 * MB, BLOCK_MS = 1500; // blocks are sized to take about this long
+const STALLED_MS = 30000;      // with nothing arriving, ask for the block again
+const MAX_IN_MEMORY = 1024 * MB; // for browsers that won't let us write to disk
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+const say = text => { $('message').textContent = text; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function size(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  const units = ['kB', 'MB', 'GB', 'TB'];
+  let i = -1;
+  do { bytes /= 1000; i++; } while (bytes >= 999.5 && i < units.length - 1);
+  return `${bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[i]}`;
+}
+function duration(seconds) {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s left`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min left`;
+  return `${(seconds / 3600).toFixed(1)} h left`;
+}
+const count = n => n === 1 ? '1 file' : `${n} files`;
+const total = list => list.reduce((sum, f) => sum + f.size, 0);
+
+// ---------- The link: send.html#four-dice-words-here ----------
+function newRoom() {
+  const limit = 65536 - (65536 % words.length), buf = new Uint16Array(1), out = [];
+  while (out.length < WORDS) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < limit) out.push(words[buf[0] % words.length]);
+  }
+  return out.join('-');
+}
+// Returns { room } or { error } for words that were typed or came from a link.
+function parseWords(text) {
+  const list = text.toLowerCase().match(/[a-z]+/g) || [];
+  const unknown = list.filter(w => !words.includes(w));
+  if (unknown.length) return { error: `Not one of our words: ${unknown.join(', ')}. Check the spelling.` };
+  if (list.length < 3) return { error: 'Enter all of the words the other person sees.' };
+  return { room: list.join('-') };
+}
+// Browsers find each other through public relays, which see the room's name. Deriving the name slowly
+// means a relay can't guess the words by trying them all.
+async function derive(room) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(room), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: enc.encode(APP_ID), iterations: 600000 }, key, 512);
+  const hex = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
+  return { roomId: hex.slice(0, 32), password: hex.slice(32) };
+}
+
+// ---------- Connecting ----------
+// 'offer': the sender's list of files. 'block': a recipient asks for some bytes of one.
+// 'status': how far a recipient has got.
+let conn = null, actions = null;
+async function connect(room, stillWanted) {
+  const [{ roomId, password }, turnConfig] = await Promise.all([derive(room), turnServers()]);
+  if (!stillWanted()) return null;
+  const here = conn = joinRoom({ appId: APP_ID, identity: 'none', password, turnConfig }, roomId);
+  actions = { offer: here.makeAction('offer'), block: here.makeAction('block', { kind: 'request' }), status: here.makeAction('status') };
+  here.onError(e => {
+    console.warn('room error', e);
+    if (conn !== here) return;
+    if (e.code === 'peer-connect-failed') say(`Found someone but couldn't connect${e.turnConfigured ? '' : ', and no relay was available'}. Try another network.`);
+    if (e.code === 'relay-failed') say("Couldn't reach the servers that introduce browsers to each other. Check your internet connection.");
+  });
+  stayAwake();
+  return here;
+}
+async function stayAwake() {
+  if (!conn || document.hidden) return;
+  try { await navigator.wakeLock?.request('screen'); } catch (e) { console.warn('no wake lock', e); }
+}
+document.addEventListener('visibilitychange', stayAwake); // the browser drops the lock when hidden
+addEventListener('pagehide', () => { conn?.leave().catch(() => {}); });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+addEventListener('beforeunload', e => {
+  if ([...people.values()].some(p => p.busy) || theirs.some(busyFile)) e.preventDefault();
+});
+
+// ---------- Sending ----------
+const mine = new Map();   // file id -> { id, file, row }
+const people = new Map(); // peerId -> { number, busy, got, total, file, row, text, bar }
+const numbers = new Map(); // peerId -> number, kept so that someone who reconnects is the same person
+let room = null, share = null;
+
+const offer = () => ({ share, files: [...mine.values()].map(({ id, file }) => ({ id, name: file.name, size: file.size })) });
+const sendOffer = target => actions?.offer.send(offer(), { target }).catch(e => console.warn('offer not sent', e));
+
+function addFiles(files) {
+  if (!files.length) return;
+  for (const file of files) {
+    const id = crypto.randomUUID(), row = el('li');
+    const remove = el('button', { type: 'button', textContent: 'Remove', ariaLabel: `Remove ${file.name}` });
+    remove.onclick = () => {
+      mine.delete(id);
+      row.remove();
+      if (!mine.size) { stopSharing(); return; }
+      renderMine();
+      if (people.size) sendOffer([...people.keys()]);
+      $('mine').querySelector('button').focus();
+    };
+    row.append(el('span', { className: 'name', textContent: file.name }), el('span', { className: 'muted', textContent: size(file.size) }), remove);
+    $('mine').append(row);
+    mine.set(id, { id, file });
+  }
+  say('');
+  renderMine();
+  if (!room) startSharing();
+  else if (people.size) sendOffer([...people.keys()]);
+}
+function renderMine() {
+  $('mineTitle').textContent = `${count(mine.size)}, ${size(total([...mine.values()].map(m => m.file)))}`;
+}
+
+const link = () => `${location.origin}${location.pathname}#${room}`;
+async function startSharing() {
+  const r = room = newRoom();
+  share = crypto.randomUUID();
+  $('home').hidden = true; $('sharing').hidden = false;
+  $('words').textContent = room.replaceAll('-', ' ');
+  $('qr').replaceChildren();
+  if (window.qrcode) {
+    const code = qrcode(0, 'M');
+    code.addData(link());
+    code.make();
+    $('qr').innerHTML = code.createSvgTag({ scalable: true, margin: 0 }); // built from our own words, nothing typed
+  }
+  document.title = 'Sharing · Send Files';
+  (navigator.share ? $('share') : $('copy')).focus();
+  let here;
+  try { here = await connect(r, () => room === r); }
+  catch (e) { console.warn(e); say(`Couldn't start sharing. ${e.message}`); return; }
+  if (!here) return;
+  actions.block.onRequest(sendBlock);
+  actions.status.onMessage((s, { peerId }) => {
+    const p = people.get(peerId);
+    if (!p) return;
+    p.busy = !!s?.busy; p.got = Number(s?.got) || 0; p.total = Number(s?.total) || 0; p.file = String(s?.file ?? '');
+    renderPerson(p);
+  });
+  here.onPeerJoin(({ peerId }) => {
+    if (conn !== here) return;
+    if (!numbers.has(peerId)) numbers.set(peerId, numbers.size + 1);
+    const p = { number: numbers.get(peerId), busy: false, got: 0, total: 0, file: '', row: el('li'), text: el('span', { className: 'muted' }), bar: el('progress', { hidden: true }) };
+    p.bar.ariaLabel = `Sent to person ${p.number}`;
+    p.row.append(el('span', { className: 'name', textContent: `Person ${p.number}` }), p.text, p.bar);
+    $('people').append(p.row);
+    people.set(peerId, p);
+    say('');
+    renderPerson(p);
+    sendOffer(peerId);
+  });
+  here.onPeerLeave(({ peerId }) => {
+    const p = people.get(peerId);
+    if (conn !== here || !p) return;
+    say(p.busy ? `Person ${p.number} disconnected before the end. If their page is still open, it will carry on when they're back.` : '');
+    p.row.remove();
+    people.delete(peerId);
+    $('nobody').hidden = people.size > 0;
+  });
+}
+async function sendBlock(ask) {
+  const f = mine.get(ask?.id);
+  if (!f) throw new Error('file-removed');
+  const { start, end } = ask;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || end > f.file.size || end - start > MAX_BLOCK) throw new Error('bad-block');
+  try { return await f.file.slice(start, end).arrayBuffer(); }
+  catch (e) {
+    console.warn(e);
+    say(`${f.file.name} can't be read any more. It may have been moved or changed. Remove it and add it again.`);
+    throw new Error('file-unreadable');
+  }
+}
+function renderPerson(p) {
+  $('nobody').hidden = true;
+  const done = p.total > 0 && p.got >= p.total && !p.busy;
+  p.text.textContent = p.busy ? `Getting ${p.file}, ${size(p.got)} of ${size(p.total)}` : done ? `Has ${size(p.total)}. All done.` : 'Connected, looking at the list';
+  p.bar.hidden = !p.busy;
+  if (p.total) p.bar.value = Math.min(1, p.got / p.total);
+}
+function stopSharing() {
+  conn?.leave().catch(e => console.warn(e));
+  conn = actions = room = share = null;
+  mine.clear(); people.clear(); numbers.clear();
+  $('mine').replaceChildren(); $('people').replaceChildren();
+  $('nobody').hidden = false;
+  $('sharing').hidden = true; $('home').hidden = false;
+  document.title = 'Send Files';
+  say('Sharing stopped. The link no longer works.');
+  $('drop').querySelector('button').focus();
+}
+
+// ---------- Somewhere to put incoming files ----------
+// Files go into the browser's private storage on disk, so their size isn't limited by memory, and are
+// handed over as ordinary downloads at the end. Each page uses its own folder and holds a lock named
+// after it, so a later visit can tell which folders are abandoned and delete them.
+const STORE = 'send-files';
+const session = `${STORE}-${crypto.randomUUID()}`;
+let folderPromise = null;
+const folder = () => folderPromise ??= (async () => {
+  await new Promise((held, failed) => navigator.locks.request(session, () => { held(); return new Promise(() => {}); }).catch(failed));
+  const store = await (await navigator.storage.getDirectory()).getDirectoryHandle(STORE, { create: true });
+  return store.getDirectoryHandle(session, { create: true });
+})();
+async function cleanUp() {
+  try {
+    const store = await (await navigator.storage.getDirectory()).getDirectoryHandle(STORE);
+    for await (const name of store.keys()) {
+      await navigator.locks.request(name, { ifAvailable: true }, lock => lock && store.removeEntry(name, { recursive: true }));
+    }
+  } catch (e) { if (e.name !== 'NotFoundError') console.warn('clean up', e); }
+}
+async function openSink(f) {
+  try {
+    const { quota, usage } = await navigator.storage.estimate();
+    if (quota - usage < f.size) throw new Error(`only ${size(Math.max(0, quota - usage))} of storage left`);
+    const dir = await folder(), handle = await dir.getFileHandle(f.id, { create: true });
+    const out = await handle.createWritable();
+    return {
+      write: data => out.write(data),
+      finish: async () => { await out.close(); return handle.getFile(); },
+      discard: async () => { await out.abort().catch(() => {}); await dir.removeEntry(f.id).catch(() => {}); },
+    };
+  } catch (e) {
+    console.warn('keeping the file in memory:', e);
+    if (f.size > MAX_IN_MEMORY) throw new Error("This browser doesn't have room for a file this big. Free up some space, or try another browser or a computer.");
+    let parts = [];
+    return {
+      write: async data => { parts.push(new Blob([data])); },
+      finish: async () => new Blob(parts),
+      discard: async () => { parts = []; },
+    };
+  }
+}
+
+// ---------- Receiving ----------
+let theirs = []; // { id, name, size, state: idle|queued|active|done|failed, got, live, rate, error, sink, url, stop, row... }
+let theirShare = null, sender = null, senderBack = Promise.withResolvers();
+let block = MB, pumping = false, onProgress = null;
+const busyFile = f => f.state === 'queued' || f.state === 'active';
+
+async function receive() {
+  $('receiving').hidden = false;
+  cleanUp();
+  setTimeout(() => { if (!theirShare) $('waiting').textContent = 'Still looking. Check that their page is open and their screen is on, and that the words match.'; }, 20000);
+  let here;
+  try { here = await connect(room, () => true); }
+  catch (e) { console.warn(e); say(`Couldn't connect. ${e.message}`); return; }
+  actions.offer.onMessage((o, { peerId }) => {
+    // The first sender we hear from is the sender; after that, only the same share coming back counts.
+    if (typeof o?.share !== 'string' || !Array.isArray(o.files) || (theirShare && o.share !== theirShare)) return;
+    theirShare = o.share;
+    sender = peerId;
+    senderBack.resolve();
+    say('');
+    updateList(o.files);
+    sendStatus(true);
+  });
+  actions.block.onReceiveProgress(p => onProgress?.(p));
+  here.onPeerLeave(({ peerId }) => {
+    if (peerId !== sender) return;
+    sender = null;
+    senderBack = Promise.withResolvers();
+    if (theirs.some(f => f.state !== 'done')) say('Lost the sender. Downloads carry on from where they stopped if their page is still open.');
+    render();
+  });
+}
+function updateList(files) {
+  const valid = files.filter(f => typeof f?.id === 'string' && /^[\w-]{1,64}$/.test(f.id) && typeof f.name === 'string' && Number.isSafeInteger(f.size) && f.size >= 0);
+  const ids = new Set(valid.map(f => f.id));
+  for (const f of theirs) if (!ids.has(f.id) && f.state !== 'done') { cancel(f); f.row.remove(); }
+  theirs = theirs.filter(f => ids.has(f.id) || f.state === 'done');
+  for (const { id, name, size: bytes } of valid) {
+    if (theirs.some(f => f.id === id)) continue;
+    const f = { id, name, size: bytes, state: 'idle', got: 0, live: 0, rate: 0, error: '', sink: null, url: null, stop: null };
+    f.row = el('li'); f.text = el('span', { className: 'muted' });
+    f.button = el('button', { type: 'button' });
+    f.save = el('a', { className: 'button', textContent: 'Save again', download: name, hidden: true, ariaLabel: `Save ${name} again` });
+    f.bar = el('progress', { hidden: true });
+    f.bar.ariaLabel = `Downloading ${name}`;
+    f.button.onclick = () => busyFile(f) ? cancel(f) : queue([f]);
+    f.row.append(el('span', { className: 'name', textContent: name }), f.text, f.button, f.save, f.bar);
+    $('theirs').append(f.row);
+    theirs.push(f);
+  }
+  render();
+}
+function render() {
+  const left = theirs.filter(f => f.state === 'idle' || f.state === 'failed');
+  $('waiting').hidden = !!theirShare;
+  if (theirShare) $('theirsTitle').textContent = `${count(theirs.length)}, ${size(total(theirs))}`;
+  $('all').hidden = !left.length || theirs.length < 2;
+  $('all').textContent = left.length === theirs.length ? 'Download all' : `Download the other ${left.length === 1 ? 'one' : left.length}`;
+  for (const f of theirs) {
+    f.button.hidden = f.state === 'done'; f.save.hidden = f.state !== 'done';
+    f.button.textContent = busyFile(f) ? 'Cancel' : f.state === 'failed' ? 'Try again' : 'Download';
+    f.button.ariaLabel = `${f.button.textContent}: ${f.name}`;
+    f.button.classList.toggle('primary', theirs.length === 1 && !busyFile(f));
+    f.bar.hidden = f.state !== 'active';
+    f.bar.value = f.size ? f.live / f.size : 1;
+    f.text.textContent = f.state === 'active' ? `${size(f.live)} of ${size(f.size)}${!sender ? ', waiting for the sender' : f.rate ? `, ${size(f.rate)}/s, ${duration((f.size - f.live) / f.rate)}` : ''}`
+      : f.state === 'queued' ? `${size(f.size)}, up next` : f.state === 'done' ? `${size(f.size)}, downloaded` : f.state === 'failed' ? f.error : size(f.size);
+  }
+  const active = theirs.find(f => f.state === 'active');
+  document.title = active ? `${Math.floor(100 * (active.size ? active.live / active.size : 1))}% · Send Files` : 'Send Files';
+}
+let renderTimer = null; // a timer, not an animation frame, so the title keeps up in a background tab
+const renderSoon = () => { renderTimer ??= setTimeout(() => { renderTimer = null; render(); sendStatus(); }, 250); };
+
+let lastStatus = 0;
+function sendStatus(now = false) {
+  if (!sender || (!now && Date.now() - lastStatus < 500)) return;
+  lastStatus = Date.now();
+  const wanted = theirs.filter(f => busyFile(f) || f.state === 'done'), active = theirs.find(f => f.state === 'active');
+  actions.status.send({ busy: wanted.some(busyFile), got: Math.round(wanted.reduce((sum, f) => sum + (f.state === 'done' ? f.size : f.live), 0)), total: total(wanted), file: active?.name ?? '' }, { target: sender })
+    .catch(e => console.warn('status not sent', e));
+}
+
+function queue(files) {
+  for (const f of files) { f.state = 'queued'; f.error = ''; f.stop = new AbortController(); }
+  render();
+  pump();
+}
+function cancel(f) {
+  f.stop?.abort();
+  if (f.state === 'queued') { f.state = 'idle'; render(); sendStatus(true); } // an active one is reset by download()
+}
+async function pump() { // one file at a time
+  if (pumping) return;
+  pumping = true;
+  for (let f; (f = theirs.find(f => f.state === 'queued'));) await download(f);
+  pumping = false;
+  sendStatus(true);
+}
+async function download(f) {
+  const { signal } = f.stop;
+  const stopped = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  stopped.catch(() => {});
+  f.state = 'active';
+  f.got = f.live = f.rate = 0;
+  render(); sendStatus(true);
+  try {
+    f.sink = await openSink(f);
+    let failures = 0;
+    while (f.got < f.size) {
+      signal.throwIfAborted();
+      if (!sender) await Promise.race([senderBack.promise, stopped]);
+      const length = Math.min(block, f.size - f.got), began = performance.now();
+      let data;
+      try {
+        data = await pull(f, length, signal);
+        if (!(data instanceof Uint8Array) || data.length !== length) throw new Error('wrong length');
+      } catch (e) {
+        signal.throwIfAborted();
+        if (/file-removed/.test(e.message)) throw new Error('The sender removed this file.');
+        if (/file-unreadable/.test(e.message)) throw new Error("The sender's browser can't read this file any more. Ask them to add it again.");
+        console.warn('asking again', e);
+        f.live = f.got;
+        block = Math.max(MIN_BLOCK, block / 2);
+        if (sender && ++failures > 5) throw new Error('The connection keeps failing. Try another network.');
+        await Promise.race([sleep(1000), stopped]);
+        continue;
+      }
+      failures = 0;
+      const ms = Math.max(1, performance.now() - began), rate = length / ms * 1000;
+      f.rate = f.rate ? 0.7 * f.rate + 0.3 * rate : rate;
+      block = Math.round(Math.min(MAX_BLOCK, Math.max(MIN_BLOCK, block * Math.min(2, Math.max(0.5, BLOCK_MS / ms)))));
+      try { await f.sink.write(data); }
+      catch (e) { throw new Error(`Couldn't save it. ${e.name === 'QuotaExceededError' ? 'This device is out of space.' : e.message}`); }
+      f.got += length; f.live = f.got;
+      renderSoon();
+    }
+    signal.throwIfAborted();
+    const file = await f.sink.finish();
+    // Never the sender's type: a page opened from here would run as part of this site.
+    f.url = URL.createObjectURL(new Blob([file], { type: 'application/octet-stream' }));
+    f.save.href = f.url;
+    f.state = 'done';
+    f.save.click();
+  } catch (e) {
+    await f.sink?.discard();
+    f.got = f.live = 0;
+    f.state = signal.aborted ? 'idle' : 'failed';
+    f.error = signal.aborted ? '' : e.message;
+    if (!signal.aborted) console.warn(e);
+  }
+  f.sink = null;
+  render(); sendStatus(true);
+}
+// Asks the sender for the next `length` bytes, giving up when nothing has arrived for a while.
+async function pull(f, length, signal) {
+  const stalled = new AbortController();
+  let timer;
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => stalled.abort(), STALLED_MS); };
+  alive();
+  onProgress = p => { alive(); f.live = f.got + p * length; renderSoon(); };
+  try {
+    return await actions.block.request({ id: f.id, start: f.got, end: f.got + length }, { target: sender, signal: AbortSignal.any([signal, stalled.signal]) });
+  } finally {
+    clearTimeout(timer);
+    onProgress = null;
+  }
+}
+$('all').onclick = () => queue(theirs.filter(f => f.state === 'idle' || f.state === 'failed'));
+
+// ---------- Choosing files ----------
+const canSend = () => $('receiving').hidden;
+for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => $('picker').click();
+$('picker').onchange = () => { addFiles([...$('picker').files]); $('picker').value = ''; };
+const hasFiles = e => e.dataTransfer?.types.includes('Files');
+addEventListener('dragover', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); // otherwise the browser opens the file in place of this page
+  e.dataTransfer.dropEffect = canSend() ? 'copy' : 'none';
+  document.body.classList.toggle('dragging', canSend());
+});
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
+addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  document.body.classList.remove('dragging');
+  if (!canSend()) return;
+  const items = [...e.dataTransfer.items].filter(i => i.kind === 'file');
+  const isFolder = i => i.webkitGetAsEntry?.()?.isDirectory;
+  const folders = items.filter(isFolder).length;
+  addFiles(items.filter(i => !isFolder(i)).map(i => i.getAsFile()).filter(Boolean));
+  if (folders) say("Folders can't be sent as they are. Zip the folder first, then add the zip.");
+});
+addEventListener('paste', e => { if (canSend() && e.clipboardData.files.length) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
+
+// ---------- Other buttons ----------
+$('site').textContent = location.host + location.pathname;
+$('stop').onclick = stopSharing;
+$('share').hidden = !navigator.share;
+$('copy').classList.toggle('primary', !navigator.share);
+$('share').onclick = () => navigator.share({ title: 'Files for you', url: link() }).catch(e => { if (e.name !== 'AbortError') say('Sharing failed. Copy the link instead.'); });
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(link()); say('Link copied.'); }
+  catch { say(`Copy failed. The link is ${link()}`); }
+};
+$('joinForm').onsubmit = e => {
+  e.preventDefault();
+  const { room: typed, error } = parseWords($('joinWords').value);
+  say(error || '');
+  if (typed) location.hash = typed;
+};
+addEventListener('hashchange', () => location.reload());
+
+const hash = location.hash.slice(1);
+const parsed = hash ? parseWords(hash) : {};
+if (parsed.room) { room = parsed.room; receive(); }
+else { $('home').hidden = false; say(parsed.error || ''); }
+</script>
+</body>
+</html>
