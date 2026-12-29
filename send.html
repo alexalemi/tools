@@ -79,7 +79,9 @@
     <section>
       <div id="linkBox">
         <div>
-          <p>Send this link, or have them enter these words at <span id="site"></span>:</p>
+          <p>Send this link:</p>
+          <p><a id="link" target="_blank" rel="noopener"></a></p>
+          <p>Or have them enter these words at <span id="site"></span>:</p>
           <p id="words"></p>
           <div class="row">
             <button class="primary" id="share" hidden>Share link</button>
@@ -261,6 +263,7 @@ async function startSharing() {
   share = crypto.randomUUID();
   $('home').hidden = true; $('sharing').hidden = false;
   $('words').textContent = room.replaceAll('-', ' ');
+  $('link').href = $('link').textContent = link(); // opens a new tab, since leaving this one would stop the sharing
   $('qr').replaceChildren();
   if (window.qrcode) {
     const code = qrcode(0, 'M');
