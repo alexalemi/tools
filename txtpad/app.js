@@ -400,6 +400,8 @@ function mountEditor() {
 
 // ---------- UI ----------
 const base = () => location.href.split('#')[0];
+// Redirects here, see send-worker/. The words stay behind the # so that no server sees them.
+const shareBase = () => location.hostname === 'alexalemi.com' ? 'https://pad.ides.club/' : base();
 const go = id => { location.hash = id; };
 $('new').onclick = () => go(newId());
 function renderPads() {
@@ -433,8 +435,8 @@ $('pads').onclick = () => { $('filter').value = ''; renderPads(); $('padsDlg').s
 for (const d of [$('padsDlg'), $('shareDlg')]) d.addEventListener('click', e => e.target === d && outside(d, e) && d.close());
 function outside(el, e) { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; }
 $('share').onclick = () => {
-  $('padLink').value = `${base()}#${current.id}`;
-  $('devLink').value = `${base()}#link/${libraryId}`;
+  $('padLink').value = `${shareBase()}#${current.id}`;
+  $('devLink').value = `${shareBase()}#link/${libraryId}`;
   $('shareDlg').showModal();
 };
 for (const b of document.querySelectorAll('[data-copy]')) b.onclick = async () => {

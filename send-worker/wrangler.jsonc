@@ -3,7 +3,11 @@
   "main": "index.js",
   "compatibility_date": "2026-11-25",
   "workers_dev": false,
-  "routes": [{ "pattern": "send.ides.club", "custom_domain": true }],
-  // Paths can carry a transfer's words, so requests are not logged.
+  "routes": [
+    { "pattern": "send.ides.club", "custom_domain": true },
+    { "pattern": "call.ides.club", "custom_domain": true },
+    { "pattern": "pad.ides.club", "custom_domain": true }
+  ],
+  // Paths can carry the words that keep a link private, so requests are not logged.
   "observability": { "enabled": false }
 }

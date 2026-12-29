@@ -125,7 +125,9 @@
     <div id="tiles"></div>
     <video id="self" autoplay playsinline muted aria-label="Your camera"></video>
     <div id="invite">
-      <p>Waiting for someone to join. Send them the link, or have them enter these words at <span id="site"></span>:</p>
+      <p>Waiting for someone to join. Send them this link:</p>
+      <p><a id="link" target="_blank" rel="noopener"></a></p>
+      <p>Or have them enter these words at <span id="site"></span>:</p>
       <p class="words" id="words"></p>
       <div class="row">
         <button class="primary" id="share" hidden>Share link</button>
@@ -386,6 +388,7 @@ async function join(kinds) {
   stream.getTracks().forEach(watch);
   $('self').srcObject = stream;
   $('words').textContent = room.replaceAll('-', ' ');
+  $('link').href = $('link').textContent = link(); // opens a new tab, since leaving this one would end the call
   $('lobby').hidden = true; $('call').hidden = false;
   status(note);
   renderSelf(); render(); stayAwake();
@@ -470,8 +473,11 @@ async function stayAwake() {
 document.addEventListener('visibilitychange', stayAwake); // the browser drops the lock when hidden
 
 // ---------- Buttons ----------
-const link = () => `${location.origin}${location.pathname}#${room}`;
-$('site').textContent = location.host + location.pathname;
+// Redirects here, see send-worker/. The words stay behind the # so that no server sees them.
+const SHORT = 'call.ides.club';
+const live = location.hostname === 'alexalemi.com';
+const link = () => live ? `https://${SHORT}/#${room}` : `${location.origin}${location.pathname}#${room}`;
+$('site').textContent = live ? SHORT : location.host + location.pathname;
 $('start').onclick = () => {
   room = newRoom();
   history.pushState(null, '', '#' + room); // doesn't fire hashchange
