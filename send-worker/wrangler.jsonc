@@ -1,0 +1,9 @@
+{
+  "name": "send",
+  "main": "index.js",
+  "compatibility_date": "2026-11-25",
+  "workers_dev": false,
+  "routes": [{ "pattern": "send.ides.club", "custom_domain": true }],
+  // Paths can carry a transfer's words, so requests are not logged.
+  "observability": { "enabled": false }
+}

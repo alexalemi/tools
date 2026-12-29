@@ -252,7 +252,10 @@ function renderMine() {
   $('mineTitle').textContent = `${count(mine.size)}, ${size(total([...mine.values()].map(m => m.file)))}`;
 }
 
-const link = () => `${location.origin}${location.pathname}#${room}`;
+// Redirects here, see send-worker/. The words stay behind the # so that no server sees them.
+const SHORT = 'send.ides.club';
+const live = location.hostname === 'alexalemi.com';
+const link = () => live ? `https://${SHORT}/#${room}` : `${location.origin}${location.pathname}#${room}`;
 async function startSharing() {
   const r = room = newRoom();
   share = crypto.randomUUID();
@@ -570,7 +573,7 @@ addEventListener('drop', e => {
 addEventListener('paste', e => { if (canSend() && e.clipboardData.files.length) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
 
 // ---------- Other buttons ----------
-$('site').textContent = location.host + location.pathname;
+$('site').textContent = live ? SHORT : location.host + location.pathname;
 $('stop').onclick = stopSharing;
 $('share').hidden = !navigator.share;
 $('copy').classList.toggle('primary', !navigator.share);
